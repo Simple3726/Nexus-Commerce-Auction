@@ -287,7 +287,7 @@ export default function AdminRoleManagementPage() {
           `"${r.code}"`,
           `"${r.badgeType}"`,
           `"${r.privilegeCount}/${r.totalPrivileges}"`,
-          `"${r.assignedUsersCount}"`,
+          `"${r.assignedUsersCount ?? ''}"`,
           `"${r.isSystem ? 'YES' : 'NO'}"`,
         ].join(',')
       ),

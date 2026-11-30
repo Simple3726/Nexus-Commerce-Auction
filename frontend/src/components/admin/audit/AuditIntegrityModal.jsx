@@ -39,14 +39,14 @@ export default function AuditIntegrityModal({ isOpen, onClose, report }) {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 id="audit-integrity-title" className="text-base font-bold text-[#1b1c1a]">
-                  Chứng Chỉ Kiểm Tra Toàn Vẹn Sổ Cái
+                  Kết Quả Kiểm Tra Toàn Vẹn Nhật Ký
                 </h3>
                 <Badge variant={isSuccess ? 'success' : 'destructive'} className="uppercase text-[10px]">
-                  {isSuccess ? 'Toàn vẹn 100%' : 'Bất thường'}
+                  {isSuccess ? 'Toàn vẹn 100%' : 'Phát hiện bất thường'}
                 </Badge>
               </div>
               <p className="text-xs text-[#574239] mt-0.5">
-                Xác thực chữ ký mật mã theo chuẩn FIPS 180-4 SHA-256
+                Đối chiếu định dạng mã băm SHA-256 trên các bản ghi đã tải
               </p>
             </div>
           </div>
@@ -55,8 +55,8 @@ export default function AuditIntegrityModal({ isOpen, onClose, report }) {
             variant="ghost"
             size="icon-xs"
             onClick={onClose}
-            title="Đóng modal"
-            aria-label="Đóng modal kiểm tra toàn vẹn"
+            title="Đóng hộp thoại"
+            aria-label="Đóng hộp thoại kiểm tra toàn vẹn"
           >
             <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
               close
@@ -66,7 +66,6 @@ export default function AuditIntegrityModal({ isOpen, onClose, report }) {
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
-          {/* Status banner */}
           <div
             className={`p-4 rounded-xl border flex items-start gap-3 ${
               isSuccess
@@ -85,18 +84,17 @@ export default function AuditIntegrityModal({ isOpen, onClose, report }) {
             <div className="text-xs leading-relaxed space-y-1">
               <div className="font-semibold text-sm">
                 {isSuccess
-                  ? 'Sổ cái kiểm toán hoàn toàn nguyên vẹn'
-                  : 'Phát hiện bản ghi không khớp chữ ký SHA-256'}
+                  ? 'Các bản ghi kiểm toán đều có mã băm hợp lệ'
+                  : 'Phát hiện bản ghi thiếu hoặc sai định dạng mã băm SHA-256'}
               </div>
               <p className="opacity-90">
                 {isSuccess
-                  ? 'Tất cả các bản ghi kiểm toán được xâu chuỗi mật mã theo cấu trúc Merkle Tree. Không phát hiện dấu hiệu can thiệp, chèn sửa hoặc xóa lịch sử trái phép.'
+                  ? 'Tất cả bản ghi kiểm toán đã kiểm tra đều có mã băm SHA-256 hợp lệ và được liên kết thành chuỗi tổng hợp bên dưới.'
                   : `Hệ thống ghi nhận có ${report.invalidCount} bản ghi bị thiếu hoặc không đúng định dạng mã băm SHA-256 tiêu chuẩn.`}
               </p>
             </div>
           </div>
 
-          {/* Metrics summary */}
           <div className="grid grid-cols-3 gap-3">
             <div className="p-3 bg-[#f8f8f6] rounded-xl border border-[#efeeea] text-center">
               <div className="text-[11px] font-semibold text-[#574239] uppercase">
@@ -105,17 +103,17 @@ export default function AuditIntegrityModal({ isOpen, onClose, report }) {
               <div className="text-xl font-bold text-[#1b1c1a] mt-1 tabular-nums">
                 {report.totalChecked}
               </div>
-              <div className="text-[10px] text-[#574239] mt-0.5">Khối kiểm toán</div>
+              <div className="text-[10px] text-[#574239] mt-0.5">Bản ghi kiểm toán</div>
             </div>
 
             <div className="p-3 bg-[#f8f8f6] rounded-xl border border-[#efeeea] text-center">
               <div className="text-[11px] font-semibold text-emerald-700 uppercase">
-                Khớp toàn vẹn
+                Hợp lệ
               </div>
               <div className="text-xl font-bold text-emerald-600 mt-1 tabular-nums">
                 {report.validCount}
               </div>
-              <div className="text-[10px] text-emerald-700 mt-0.5">100% Khối hợp lệ</div>
+              <div className="text-[10px] text-emerald-700 mt-0.5">Đạt chuẩn SHA-256</div>
             </div>
 
             <div className="p-3 bg-[#f8f8f6] rounded-xl border border-[#efeeea] text-center">
@@ -129,16 +127,15 @@ export default function AuditIntegrityModal({ isOpen, onClose, report }) {
               >
                 {report.invalidCount}
               </div>
-              <div className="text-[10px] text-[#574239] mt-0.5">Vi phạm tính bất biến</div>
+              <div className="text-[10px] text-[#574239] mt-0.5">Bản ghi bất thường</div>
             </div>
           </div>
 
-          {/* Cryptographic Proof Details */}
           <div className="p-4 bg-[#f8f8f6] rounded-xl border border-[#efeeea] space-y-3">
             <div className="text-xs font-bold text-[#1b1c1a] flex items-center justify-between">
-              <span>Bằng Chứng Mật Mã Merkle Root (Hash Chain)</span>
+              <span>Mã băm tổng hợp chuỗi kiểm toán (SHA-256)</span>
               <span className="text-[10px] font-mono font-medium text-[#574239]">
-                {report.algorithm}
+                SHA-256
               </span>
             </div>
 
@@ -151,7 +148,7 @@ export default function AuditIntegrityModal({ isOpen, onClose, report }) {
                 variant="secondary"
                 size="xs"
                 onClick={handleCopyRoot}
-                title="Sao chép Merkle Root"
+                title="Sao chép mã băm tổng hợp"
                 className="shrink-0"
               >
                 <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
@@ -161,16 +158,16 @@ export default function AuditIntegrityModal({ isOpen, onClose, report }) {
               </Button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-[11px] text-[#574239] pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-[#574239] pt-1">
               <div>
-                Thời gian kiểm toán:{' '}
+                Thời điểm kiểm tra:{' '}
                 <span className="font-medium text-[#1b1c1a] tabular-nums">
                   {new Date(report.verifiedAt).toLocaleString('vi-VN')}
                 </span>
               </div>
-              <div className="text-right">
-                Động cơ đồng thuận:{' '}
-                <span className="font-medium text-emerald-700">Nexus Immutable Ledger</span>
+              <div className="sm:text-right">
+                Hệ thống:{' '}
+                <span className="font-medium text-emerald-700">Kiểm toán Nexus</span>
               </div>
             </div>
           </div>

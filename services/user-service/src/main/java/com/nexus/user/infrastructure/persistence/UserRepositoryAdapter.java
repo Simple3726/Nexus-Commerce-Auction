@@ -7,6 +7,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -81,6 +83,16 @@ public class UserRepositoryAdapter implements UserRepository {
     public Optional<User> findFirstActiveAdmin() {
         return jpaRepository.findFirstByRoleAndActiveTrueAndDeletedAtIsNull("ADMIN")
                 .map(this::toDomain);
+    }
+
+    @Override
+    public List<User> findAllByIds(Collection<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return jpaRepository.findAllById(ids).stream()
+                .map(this::toDomain)
+                .toList();
     }
 
     private User toDomain(UserJpaEntity entity) {

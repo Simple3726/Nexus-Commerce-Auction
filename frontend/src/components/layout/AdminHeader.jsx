@@ -19,45 +19,48 @@ const NAV_GROUPS = [
         title: 'Sản Phẩm & Kho Hàng',
         links: [
           { label: 'Tất Cả Sản Phẩm', path: '/admin/products', id: 'products', icon: 'inventory_2' },
-          { label: 'Hàng Chờ Duyệt', path: '/admin/products?status=draft', id: 'products_draft', icon: 'pending_actions' },
-          { label: 'Sản Phẩm Bán Thường', path: '/admin/products?type=fixed', id: 'products_fixed', icon: 'shopping_bag' },
+          { label: 'Cây Phân Cấp Danh Mục', path: '/admin/categories', id: 'categories', icon: 'account_tree' },
         ],
-        subSection: {
-          title: 'Ngành Hàng',
-          links: [
-            { label: 'Cây Phân Cấp Danh Mục', path: '/admin/categories', id: 'categories', icon: 'account_tree' },
-          ],
-        },
       },
       {
-        title: 'Đơn Hàng & Vận Chuyển',
+        title: 'Đơn Hàng & Dòng Tiền',
         links: [
           { label: 'Quản Lý Đơn Hàng', path: '/admin/orders', id: 'orders', icon: 'receipt_long' },
-          { label: 'Đơn Đang Giao Vận', path: '/admin/orders?status=shipping', id: 'orders_shipping', icon: 'local_shipping' },
           { label: 'Lịch Sử Giao Dịch', path: '/admin/transactions', id: 'transactions', icon: 'swap_horiz' },
+          { label: 'Tổng Quan Thương Mại & Escrow', path: '/admin/commerce', id: 'commerce', icon: 'lock' },
+          {
+            label: 'Thanh Toán & Quyết Toán',
+            path: '/admin/coming-soon?feature=settlements',
+            id: 'settlements',
+            icon: 'account_balance',
+            comingSoon: true,
+          },
         ],
-        subSection: {
-          title: 'Dòng Tiền Ký Quỹ',
-          links: [
-            { label: 'Doanh Số & Ký Quỹ Escrow', path: '/admin/commerce', id: 'commerce', icon: 'lock' },
-            { label: 'Thanh Toán & Quyết Toán', path: '/admin/transactions?status=ESCROW_HELD', id: 'settlements', icon: 'account_balance' },
-          ],
-        },
       },
       {
         title: 'Đấu Giá Trực Tiếp',
         links: [
           { label: 'Phiên Đấu Giá Live', path: '/admin/auctions', id: 'auctions', icon: 'gavel' },
-          { label: 'Phòng Đấu Đang Mở', path: '/admin/auctions?status=live', id: 'auctions_live', icon: 'sensors' },
-          { label: 'Lịch Sử Đặt Giá & Thắng Lô', path: '/admin/auctions', id: 'auctions_history', icon: 'history' },
+          {
+            label: 'Lịch Sử Đặt Giá & Thắng Lô',
+            path: '/admin/coming-soon?feature=auction-history',
+            id: 'auction-history',
+            icon: 'history',
+            comingSoon: true,
+          },
         ],
       },
       {
         title: 'Khuyến Mãi & Tiếp Thị',
         links: [
           { label: 'Voucher & Mã Giảm Giá', path: '/admin/promotions', id: 'promotions', icon: 'sell' },
-          { label: 'Chiến Dịch Đang Chạy', path: '/admin/promotions?status=active', id: 'promotions_active', icon: 'campaign' },
-          { label: 'Báo Cáo Tác Động GMV', path: '/admin/promotions', id: 'promotions_gmv', icon: 'monitoring' },
+          {
+            label: 'Báo Cáo Tác Động GMV',
+            path: '/admin/coming-soon?feature=promotion-gmv-report',
+            id: 'promotion-gmv-report',
+            icon: 'monitoring',
+            comingSoon: true,
+          },
         ],
       },
     ],
@@ -70,43 +73,43 @@ const NAV_GROUPS = [
     primaryLink: '/admin/users',
     columns: [
       {
-        title: 'Hồ Sơ Người Dùng',
+        title: 'Hồ Sơ & Định Danh',
         links: [
           { label: 'Danh Sách Người Dùng', path: '/admin/users', id: 'users', icon: 'manage_accounts' },
-          { label: 'Người Mua (Buyer)', path: '/admin/users?role=buyer', id: 'users_buyer', icon: 'person' },
-          { label: 'Người Bán (Seller)', path: '/admin/users?role=seller', id: 'users_seller', icon: 'store' },
-          { label: 'Nhân Sự Hệ Thống', path: '/admin/users?role=staff', id: 'users_staff', icon: 'badge' },
+          { label: 'Duyệt Cửa Hàng (Store Approvals)', path: '/admin/store-approvals', id: 'store-approvals', icon: 'approval' },
+          {
+            label: 'Xác Thực Định Danh (KYC)',
+            path: '/admin/coming-soon?feature=kyc-verification',
+            id: 'kyc-verification',
+            icon: 'id_card',
+            comingSoon: true,
+          },
         ],
-        subSection: {
-          title: 'Định Danh & KYC',
-          links: [
-            { label: 'Hồ Sơ Chờ Duyệt KYC', path: '/admin/users?status=pending', id: 'users_pending', icon: 'verified_user' },
-            { label: 'Duyệt Cửa Hàng (Store Approvals)', path: '/admin/store-approvals', id: 'store-approvals', icon: 'approval' },
-            { label: 'Xác Thực Giấy Tờ Tùy Thân', path: '/admin/users', id: 'users_kyc', icon: 'id_card' },
-          ],
-        },
       },
       {
         title: 'Phân Quyền RBAC',
         links: [
           { label: 'Quản Lý Vai Trò', path: '/admin/roles', id: 'roles', icon: 'admin_panel_settings' },
-          { label: 'Phân Bổ Quyền Quản Trị', path: '/admin/roles', id: 'roles_assign', icon: 'key' },
+          {
+            label: 'Phân Bổ Quyền Quản Trị',
+            path: '/admin/coming-soon?feature=role-assignment',
+            id: 'role-assignment',
+            icon: 'key',
+            comingSoon: true,
+          },
         ],
       },
       {
         title: 'Tranh Chấp & Khiếu Nại',
         links: [
           { label: 'Trọng Tài Tranh Chấp', path: '/admin/disputes', id: 'disputes', icon: 'balance' },
-          { label: 'Khiếu Nại Chờ Xử Lý', path: '/admin/disputes?status=open', id: 'disputes_open', icon: 'report_problem' },
-          { label: 'Bồi Hoàn & Đền Bù', path: '/admin/disputes', id: 'disputes_refund', icon: 'currency_exchange' },
-        ],
-      },
-      {
-        title: 'Trạng Thái & Bảo Mật',
-        links: [
-          { label: 'Tài Khoản Đang Hoạt Động', path: '/admin/users?status=active', id: 'users_active', icon: 'check_circle' },
-          { label: 'Tài Khoản Bị Khóa', path: '/admin/users?status=suspended', id: 'users_suspended', icon: 'block' },
-          { label: 'Nhật Ký Cảnh Báo Vi Phạm', path: '/admin/event-logs', id: 'users_warnings', icon: 'warning' },
+          {
+            label: 'Bồi Hoàn & Đền Bù',
+            path: '/admin/coming-soon?feature=dispute-refunds',
+            id: 'dispute-refunds',
+            icon: 'currency_exchange',
+            comingSoon: true,
+          },
         ],
       },
     ],
@@ -119,35 +122,49 @@ const NAV_GROUPS = [
     primaryLink: '/admin/audit-logs',
     columns: [
       {
-        title: 'Dịch Vụ CSKH & Hỗ Trợ',
+        title: 'Dịch Vụ CSKH',
         links: [
           { label: 'Phiếu Hỗ Trợ (Tickets)', path: '/admin/tickets', id: 'tickets', icon: 'support_agent' },
-          { label: 'Phiếu Chờ Xử Lý', path: '/admin/tickets?status=open', id: 'tickets_open', icon: 'mark_email_unread' },
-          { label: 'Cam Kết Thời Gian SLA', path: '/admin/tickets', id: 'tickets_sla', icon: 'schedule' },
+          {
+            label: 'Báo Cáo Cam Kết SLA',
+            path: '/admin/coming-soon?feature=ticket-sla',
+            id: 'ticket-sla',
+            icon: 'schedule',
+            comingSoon: true,
+          },
         ],
       },
       {
-        title: 'Nhật Ký Sự Kiện Realtime',
+        title: 'Giám Sát & Kiểm Toán',
         links: [
           { label: 'Dòng Sự Kiện Hệ Thống', path: '/admin/event-logs', id: 'event-logs', icon: 'stream' },
-          { label: 'Thao Tác Quản Trị Viên', path: '/admin/event-logs', id: 'event_admin', icon: 'manage_history' },
-          { label: 'Cảnh Báo Bất Thường', path: '/admin/event-logs', id: 'event_warnings', icon: 'notification_important' },
-        ],
-      },
-      {
-        title: 'Kiểm Toán & Giám Sát',
-        links: [
-          { label: 'Nhật Ký Kiểm Toán Toàn Diện', path: '/admin/audit-logs', id: 'audit-logs', icon: 'fact_check' },
-          { label: 'Lịch Sử Truy Vết Thao Tác', path: '/admin/audit-logs', id: 'audit_trace', icon: 'timeline' },
-          { label: 'Báo Cáo An Ninh & Bảo Mật', path: '/admin/audit-logs', id: 'audit_security', icon: 'shield' },
+          { label: 'Nhật Ký Kiểm Toán', path: '/admin/audit-logs', id: 'audit-logs', icon: 'fact_check' },
+          {
+            label: 'Cảnh Báo An Ninh & Bất Thường',
+            path: '/admin/coming-soon?feature=security-alerts',
+            id: 'security-alerts',
+            icon: 'notification_important',
+            comingSoon: true,
+          },
         ],
       },
       {
         title: 'Vận Hành & Kết Nối',
         links: [
-          { label: 'Bảng Điều Khiển Hạ Tầng', path: '/admin', id: 'system_dashboard', icon: 'dns' },
-          { label: 'Cổng Thanh Toán & Webhooks', path: '/admin/commerce', id: 'system_gateways', icon: 'webhook' },
-          { label: 'Cấu Hình Tham Số Sàn', path: '/admin', id: 'system_params', icon: 'tune' },
+          {
+            label: 'Cổng Thanh Toán & Webhooks',
+            path: '/admin/coming-soon?feature=payment-gateways',
+            id: 'payment-gateways',
+            icon: 'webhook',
+            comingSoon: true,
+          },
+          {
+            label: 'Cấu Hình Tham Số Sàn',
+            path: '/admin/coming-soon?feature=platform-settings',
+            id: 'platform-settings',
+            icon: 'tune',
+            comingSoon: true,
+          },
         ],
       },
     ],
@@ -415,21 +432,31 @@ function AdminHeaderInner({ activeNav = 'users', currentUrl = '' }) {
                               href={link.path}
                               onClick={(e) => handleNavClick(e, link.path, link.id)}
                               aria-current={active ? 'page' : undefined}
-                              className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                              title={link.comingSoon ? `${link.label} (Đang phát triển)` : undefined}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
                                 active
                                   ? 'bg-[#FFF4ED] text-[#E46E2E] font-bold'
+                                  : link.comingSoon
+                                  ? 'text-[#8C847C] opacity-60 hover:opacity-90 hover:bg-[#FAF9F5] font-medium'
                                   : 'text-[#574239] hover:text-[#1B1C1A] hover:bg-[#FAF9F5] font-medium'
                               }`}
                             >
-                              <span
-                                className={`material-symbols-outlined text-[16px] shrink-0 ${
-                                  active ? 'text-[#E46E2E]' : 'text-[#8C847C]'
-                                }`}
-                                aria-hidden="true"
-                              >
-                                {link.icon || 'chevron_right'}
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                  className={`material-symbols-outlined text-[16px] shrink-0 ${
+                                    active ? 'text-[#E46E2E]' : 'text-[#8C847C]'
+                                  }`}
+                                  aria-hidden="true"
+                                >
+                                  {link.icon || 'chevron_right'}
+                                </span>
+                                <span className="truncate">{link.label}</span>
                               </span>
-                              <span className="truncate">{link.label}</span>
+                              {link.comingSoon && (
+                                <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-[#F4F1EA] text-[#7A6F66] border border-[#E5E2DA]">
+                                  Sắp có
+                                </span>
+                              )}
                             </a>
                           )
                         })}
@@ -614,24 +641,20 @@ function AdminHeaderInner({ activeNav = 'users', currentUrl = '' }) {
                   Quản Trị Viên
                 </Badge>
               </div>
-              <a
+              <div
                 role="menuitem"
-                href="/marketplace"
-                onClick={(e) => handleNavClick(e, '/marketplace')}
-                className="flex items-center gap-3 px-4 py-2.5 text-xs font-medium text-[#434343] hover:text-[#1B1C1A] hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                aria-disabled="true"
+                title="Hồ sơ quản trị đang trong giai đoạn phát triển"
+                className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs font-medium text-[#8C847C] opacity-65 cursor-not-allowed select-none"
               >
-                <span className="material-symbols-outlined text-[18px] text-[#737373]" aria-hidden="true">storefront</span>
-                <span>Xem Sàn Giao Dịch</span>
-              </a>
-              <a
-                role="menuitem"
-                href="/profile"
-                onClick={(e) => handleNavClick(e, '/profile')}
-                className="flex items-center gap-3 px-4 py-2.5 text-xs font-medium text-[#434343] hover:text-[#1B1C1A] hover:bg-[#FAF9F5] transition-colors cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[18px] text-[#737373]" aria-hidden="true">account_circle</span>
-                <span>Hồ Sơ Quản Trị</span>
-              </a>
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="material-symbols-outlined text-[18px] text-[#8C847C]" aria-hidden="true">account_circle</span>
+                  <span>Hồ Sơ Quản Trị</span>
+                </span>
+                <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-[#F4F1EA] text-[#7A6F66] border border-[#E5E2DA]">
+                  Đang phát triển
+                </span>
+              </div>
               <div className="h-px bg-[#F0ECE1] my-1"></div>
               <button
                 role="menuitem"

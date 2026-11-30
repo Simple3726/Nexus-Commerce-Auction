@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useMemo, useEffect, useCallback } from 'react'
+import { lazy, Suspense, useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import Icon from '../../components/common/Icon'
@@ -6,6 +6,7 @@ import { Badge, Button, Card, Input, PaginationBar, Select, Skeleton } from '../
 import { formatVND } from '../../utils/currency'
 import { fetchAdminOrders, updateAdminOrderStatus } from '../../api/orders'
 import { getPublicUserProfile } from '../../api/user'
+import { useFeedback } from '../../context/FeedbackContext'
 
 const PAYMENT_METHOD_LABELS_VI = {
   WALLET_ESCROW: 'Ví NEXUS',
@@ -165,6 +166,8 @@ function readStatusFilterFromUrl() {
 }
 
 export default function Transaction() {
+  const { confirm, toast } = useFeedback()
+  const escrowActionInProgress = useRef(false)
   const [transactions, setTransactions] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [submittingTxnId, setSubmittingTxnId] = useState(null)
@@ -186,7 +189,6 @@ export default function Transaction() {
 
   // Modals & Drawers
   const [selectedTxn, setSelectedTxn] = useState(null)
-  const [toastMessage, setToastMessage] = useState(null)
   const [copiedCode, setCopiedCode] = useState(false)
 
   const handleSearchChange = (value) => {
@@ -207,11 +209,6 @@ export default function Transaction() {
   const handlePaymentFilterChange = (value) => {
     setPaymentFilter(value)
     setCurrentPage(1)
-  }
-
-  const showToast = (msg) => {
-    setToastMessage(msg)
-    setTimeout(() => setToastMessage(null), 3000)
   }
 
   const loadTransactions = useCallback(async () => {
@@ -356,53 +353,44 @@ export default function Transaction() {
     })
   }, [transactions, searchQuery, typeFilter, statusFilter, paymentFilter])
 
-  // Admin action: Force release escrow to seller
-  const handleReleaseEscrow = async (txnId) => {
+  const handleEscrowAction = async (txnId, status) => {
     const target = transactions.find((t) => t.id === txnId) || (selectedTxn?.id === txnId ? selectedTxn : null)
-    if (!target || submittingTxnId) return
-    if (!window.confirm(`Xác nhận giải ngân ký quỹ cho giao dịch ${txnId}? Tiền sẽ được chuyển ngay cho Người bán.`)) {
-      return
-    }
-    setSubmittingTxnId(txnId)
+    if (!target || escrowActionInProgress.current) return
+
+    const isRefund = status === 'REFUNDED'
+    const action = isRefund ? 'hoàn tiền' : 'giải ngân'
+    const message = isRefund
+      ? `Hoàn tiền 100% cho người mua trong giao dịch ${txnId}?`
+      : `Giải ngân ký quỹ cho giao dịch ${txnId}? Tiền sẽ được chuyển cho người bán.`
+    const auditNote = isRefund
+      ? 'Quản trị viên đã thực hiện hoàn tiền trực tiếp qua cổng thanh toán.'
+      : 'Quản trị viên can thiệp giải ngân ký quỹ thủ công theo yêu cầu kiểm toán.'
+
+    escrowActionInProgress.current = true
     try {
-      await updateAdminOrderStatus(
-        target.orderId || target.orderCode,
-        'DELIVERED',
-        'Quản trị viên can thiệp giải ngân ký quỹ thủ công theo yêu cầu kiểm toán.',
-        false
-      )
+      const confirmed = await confirm({
+        title: `Xác nhận ${action}`,
+        message,
+        confirmText: isRefund ? 'Hoàn tiền' : 'Giải ngân',
+        cancelText: 'Hủy',
+        variant: isRefund ? 'danger' : 'primary',
+      })
+      if (!confirmed) return
+
+      setSubmittingTxnId(txnId)
+      await updateAdminOrderStatus(target.orderId || target.orderCode, status, auditNote, false)
+      toast.success(`Đã ${action} thành công giao dịch ${txnId}`)
       await loadTransactions()
-      showToast(`Đã giải ngân thành công giao dịch ${txnId}`)
     } catch (err) {
-      showToast(`Lỗi giải ngân giao dịch ${txnId}: ${err?.message || 'Vui lòng thử lại sau'}`)
+      toast.error(`Không thể ${action} giao dịch ${txnId}: ${err?.message || 'Vui lòng thử lại sau'}`)
     } finally {
+      escrowActionInProgress.current = false
       setSubmittingTxnId(null)
     }
   }
 
-  // Admin action: Force refund to buyer
-  const handleRefund = async (txnId) => {
-    const target = transactions.find((t) => t.id === txnId) || (selectedTxn?.id === txnId ? selectedTxn : null)
-    if (!target || submittingTxnId) return
-    if (!window.confirm(`Xác nhận hoàn tiền 100% cho Người mua trong giao dịch ${txnId}?`)) {
-      return
-    }
-    setSubmittingTxnId(txnId)
-    try {
-      await updateAdminOrderStatus(
-        target.orderId || target.orderCode,
-        'REFUNDED',
-        'Quản trị viên đã thực hiện hoàn tiền trực tiếp qua cổng thanh toán.',
-        false
-      )
-      await loadTransactions()
-      showToast(`Đã hoàn tiền thành công giao dịch ${txnId}`)
-    } catch (err) {
-      showToast(`Lỗi hoàn tiền giao dịch ${txnId}: ${err?.message || 'Vui lòng thử lại sau'}`)
-    } finally {
-      setSubmittingTxnId(null)
-    }
-  }
+  const handleReleaseEscrow = (txnId) => handleEscrowAction(txnId, 'DELIVERED')
+  const handleRefund = (txnId) => handleEscrowAction(txnId, 'REFUNDED')
 
   const handleExportCsv = () => {
     const headers = [
@@ -432,7 +420,7 @@ export default function Transaction() {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast('Đã xuất danh sách đối soát giao dịch định dạng CSV!')
+    toast.success('Đã xuất danh sách đối soát giao dịch định dạng CSV!')
   }
 
   const handleCopy = (text) => {
@@ -459,18 +447,6 @@ export default function Transaction() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 pt-6 pb-12">
-        {/* Toast Alert */}
-        {toastMessage && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-xs font-medium border border-gray-700 animate-in fade-in duration-150"
-          >
-            <Icon name="check_circle" className="size-4 text-emerald-400" aria-hidden="true" />
-            <span>{toastMessage}</span>
-          </div>
-        )}
-
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>

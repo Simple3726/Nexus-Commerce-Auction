@@ -91,6 +91,7 @@ const AdminCreateTicketPage = lazy(() => import('./pages/admin/AdminCreateTicket
 const CustomerSupportCreatePage = lazy(() => import('./pages/support/CustomerSupportCreatePage'))
 const AdminTicketListPage = lazy(() => import('./pages/admin/AdminTicketListPage'))
 const AdminTicketDetailPage = lazy(() => import('./pages/admin/AdminTicketDetailPage'))
+const AdminComingSoonPage = lazy(() => import('./pages/admin/AdminComingSoonPage'))
 const NotificationCenterPage = lazy(() => import('./pages/notifications/NotificationCenterPage'))
 
 // Loading Fallback Component (Route-aware Full Page Skeleton preventing wrong layout on Slow 4G)
@@ -456,6 +457,9 @@ function App() {
     }
     if (currentPath === '/admin/ticket-detail' || currentPath === '/support/ticket-detail') {
       return { activeNav: 'tickets', element: <AdminTicketDetailPage /> }
+    }
+    if (currentPath === '/admin/coming-soon') {
+      return { activeNav: 'coming-soon', element: <AdminComingSoonPage /> }
     }
     if (
       currentPath === '/admin/tickets' ||

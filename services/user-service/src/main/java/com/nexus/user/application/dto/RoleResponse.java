@@ -12,5 +12,6 @@ public record RoleResponse(
         String name,
         String roleCode,
         String description,
-        List<String> permissions
+        List<String> permissions,
+        long assignedUsersCount
 ) {}

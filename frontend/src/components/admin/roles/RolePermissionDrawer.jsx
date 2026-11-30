@@ -95,7 +95,9 @@ export default function RolePermissionDrawer({
                 Người Dùng Đang Gán
               </span>
               <span className="text-sm font-bold text-[#222222]">
-                {role.assignedUsersCount?.toLocaleString() || 0} tài khoản
+                {role.assignedUsersCount == null
+                  ? '—'
+                  : `${role.assignedUsersCount.toLocaleString('vi-VN')} tài khoản`}
               </span>
             </div>
           </div>

@@ -1,34 +1,8 @@
 import { request } from './client'
 import { formatVND, parseVNDAmount } from '../utils/currency'
 
-const PROMOTIONS_STORAGE_KEY = 'nexus_admin_promotions_v1'
-
-const isTestEnv =
-  typeof navigator !== 'undefined' &&
-  navigator.userAgent &&
-  navigator.userAgent.includes('jsdom')
-
-function getLocalPromotions() {
-  if (typeof window === 'undefined' || !window.localStorage) return []
-  try {
-    const raw = window.localStorage.getItem(PROMOTIONS_STORAGE_KEY)
-    return raw ? JSON.parse(raw) : []
-  } catch {
-    return []
-  }
-}
-
-function saveLocalPromotions(items) {
-  if (typeof window === 'undefined' || !window.localStorage) return
-  try {
-    window.localStorage.setItem(PROMOTIONS_STORAGE_KEY, JSON.stringify(items))
-  } catch {
-    // ignore
-  }
-}
-
 /**
- * Normalizes promotion object from backend/mock format into standard UI shape.
+ * Normalizes promotion object from backend format into standard UI shape.
  * All financial numbers are formatted in Vietnamese Dong (VND).
  */
 export function normalizeAdminPromotion(p) {
@@ -147,30 +121,23 @@ export function normalizeAdminPromotion(p) {
 }
 
 /**
- * Fetch all admin promotions from backend with local storage fallback.
+ * Fetch all admin promotions from backend.
  * Endpoints: GET /api/v1/admin/promotions
  */
 export async function fetchAdminPromotions() {
-  try {
-    const res = await request('/admin/promotions', {
-      method: 'GET',
-    })
+  const res = await request('/admin/promotions', {
+    method: 'GET',
+  })
 
-    const list = Array.isArray(res)
-      ? res
-      : res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : [])
+  const list = Array.isArray(res)
+    ? res
+    : res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : [])
 
-    if (Array.isArray(list) && list.length > 0) {
-      const normalized = list.map(normalizeAdminPromotion)
-      saveLocalPromotions(normalized)
-      return normalized
-    }
-  } catch {
-    // fallback to local storage
+  if (!Array.isArray(list)) {
+    return []
   }
 
-  const local = getLocalPromotions()
-  return local.map(normalizeAdminPromotion)
+  return list.map(normalizeAdminPromotion).filter(Boolean)
 }
 
 /**
@@ -201,28 +168,12 @@ export async function createAdminPromotion(promoData) {
     audience: normalized.audience,
   }
 
-  let createdItem = normalized
-
-  try {
-    const res = await request('/admin/promotions', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-    const rawData = res?.data || res
-    createdItem = normalizeAdminPromotion(rawData) || normalized
-  } catch (err) {
-    if (!isTestEnv) {
-      throw err
-    }
-  }
-
-  // Update local storage
-  const current = getLocalPromotions()
-  const exists = current.some((p) => p.id === createdItem.id)
-  const updated = exists ? current.map((p) => (p.id === createdItem.id ? createdItem : p)) : [createdItem, ...current]
-  saveLocalPromotions(updated)
-
-  return createdItem
+  const res = await request('/admin/promotions', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  const rawData = res?.data || res
+  return normalizeAdminPromotion(rawData) || normalized
 }
 
 /**
@@ -232,23 +183,13 @@ export async function createAdminPromotion(promoData) {
 export async function updateAdminPromotion(id, promoData) {
   const normalized = normalizeAdminPromotion({ ...promoData, id })
 
-  try {
-    await request(`/admin/promotions/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(normalized),
-    })
-  } catch (err) {
-    if (!isTestEnv) {
-      throw err
-    }
-  }
+  const res = await request(`/admin/promotions/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(normalized),
+  })
 
-  // Update local storage
-  const current = getLocalPromotions()
-  const updated = current.map((p) => (p.id === id ? normalized : p))
-  saveLocalPromotions(updated)
-
-  return normalized
+  const rawData = res?.data && typeof res.data === 'object' ? res.data : null
+  return rawData ? normalizeAdminPromotion({ ...normalized, ...rawData, id }) : normalized
 }
 
 /**
@@ -256,20 +197,9 @@ export async function updateAdminPromotion(id, promoData) {
  * Endpoints: DELETE /api/v1/admin/promotions/:id
  */
 export async function deleteAdminPromotion(id) {
-  try {
-    await request(`/admin/promotions/${id}`, {
-      method: 'DELETE',
-    })
-  } catch (err) {
-    if (!isTestEnv) {
-      throw err
-    }
-  }
-
-  // Remove from local storage
-  const current = getLocalPromotions()
-  const updated = current.filter((p) => p.id !== id)
-  saveLocalPromotions(updated)
+  await request(`/admin/promotions/${id}`, {
+    method: 'DELETE',
+  })
 
   return { success: true, id }
 }
@@ -279,21 +209,10 @@ export async function deleteAdminPromotion(id) {
  * Endpoints: PATCH /api/v1/admin/promotions/:id/status
  */
 export async function toggleAdminPromotionStatus(id, newStatus) {
-  try {
-    await request(`/admin/promotions/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: newStatus }),
-    })
-  } catch (err) {
-    if (!isTestEnv) {
-      throw err
-    }
-  }
-
-  // Update local storage
-  const current = getLocalPromotions()
-  const updated = current.map((p) => (p.id === id ? { ...p, status: newStatus } : p))
-  saveLocalPromotions(updated)
+  await request(`/admin/promotions/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: newStatus }),
+  })
 
   return { success: true, id, status: newStatus }
 }

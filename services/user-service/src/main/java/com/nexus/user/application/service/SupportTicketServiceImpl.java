@@ -174,7 +174,7 @@ public class SupportTicketServiceImpl implements SupportTicketService {
                         "SUPPORT_TICKET_STATUS_CHANGED",
                         "compliance",
                         "SYS-ADMIN",
-                        "System Administrator",
+                        "Quản trị viên hệ thống",
                         "ADMIN",
                         "127.0.0.1",
                         "SUPPORT_TICKET",
