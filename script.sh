@@ -92,7 +92,25 @@ runner_for() {
 }
 
 load_services() {
-  mapfile -t SERVICES < <(services_for "$1")
+  local services
+  services="$(services_for "$1")" || return 1
+  mapfile -t SERVICES <<< "$services"
+}
+
+pull_test_images() {
+  local attempt delay
+  for attempt in 1 2 3 4; do
+    if "${COMPOSE[@]}" pull --ignore-buildable --policy missing "$@"; then
+      return 0
+    fi
+    if [[ "$attempt" -eq 4 ]]; then
+      echo "!!! Failed to pull workflow images after $attempt attempts." >&2
+      return 1
+    fi
+    delay=$((5 * 2 ** (attempt - 1)))
+    echo "--> Image pull failed (attempt $attempt/4). Retrying in ${delay}s..." >&2
+    sleep "$delay"
+  done
 }
 
 cleanup() {
@@ -134,12 +152,15 @@ case "${1:-}" in
         ;;
 
       test)
+        runner="$(runner_for "$workflow")"
+        echo "--> [1/3] Pulling workflow images: [$workflow]"
+        pull_test_images "${SERVICES[@]}" "$runner"
+
         trap 'code=$?; cleanup "$workflow" "$code"' EXIT
-        echo "--> [1/2] Building and waiting for healthy services: [${SERVICES[*]}]"
+        echo "--> [2/3] Building and waiting for healthy services: [${SERVICES[*]}]"
         "${COMPOSE[@]}" up -d --build --wait "${SERVICES[@]}"
 
-        runner="$(runner_for "$workflow")"
-        echo "--> [2/2] Running E2E test runner: [$runner]"
+        echo "--> [3/3] Running E2E test runner: [$runner]"
         "${COMPOSE[@]}" run --rm --no-deps "$runner"
 
         echo ">>> PASS: Workflow [$workflow] test succeeded! <<<"
