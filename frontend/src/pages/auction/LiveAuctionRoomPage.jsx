@@ -459,46 +459,128 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     let active = true;
     const resolveSeller = async () => {
       try {
+        let resolvedId = auctionSellerId;
+        let resolvedStoreId = auctionSellerId;
+        let resolvedName = null;
+        let resolvedAvatar = null;
+        let resolvedLocation = null;
+        let resolvedRating = null;
+        let resolvedReviewCount = 0;
+
+        const cleanAvatar = (url) => {
+          if (!url || typeof url !== 'string') return null;
+          const trimmed = url.trim();
+          if (!trimmed || trimmed.includes('photo-1507003211169-0a1dd7228f2d')) return null;
+          return trimmed;
+        };
+
         if (auctionProductId) {
           const info = await getProductSellerInfo(auctionProductId);
-          if (active && info) {
-            setSellerProfileState({
-              key: fetchKey,
-              data: {
-                id: info.sellerId || info.seller_id || auctionSellerId,
-                sellerId: info.sellerId || info.seller_id || auctionSellerId,
-                storeId: info.storeId || info.store_id || info.sellerId || auctionSellerId,
-                name: info.storeName || info.store_name || info.name || info.fullName || 'Đối tác đấu giá NEXUS',
-                avatar: info.avatarUrl || info.avatar_url || info.avatar || null,
-                location: info.location || info.address || info.province || null,
-                rating: info.rating || info.averageRating || null,
-                reviewCount: info.reviewCount || info.totalReviews || 0,
-              },
-            });
-            return;
+          if (info) {
+            const sellerObj = info.seller || {};
+            const storeObj = info.store || {};
+            const ratingObj =
+              storeObj.rating && typeof storeObj.rating === 'object'
+                ? storeObj.rating
+                : info.rating && typeof info.rating === 'object'
+                  ? info.rating
+                  : null;
+
+            resolvedId =
+              sellerObj.id ||
+              info.sellerId ||
+              info.seller_id ||
+              resolvedId;
+            resolvedStoreId =
+              storeObj.id ||
+              info.storeId ||
+              info.store_id ||
+              resolvedId;
+            resolvedName =
+              storeObj.name ||
+              storeObj.storeName ||
+              storeObj.store_name ||
+              info.storeName ||
+              info.store_name ||
+              sellerObj.name ||
+              sellerObj.fullName ||
+              info.name ||
+              info.fullName ||
+              null;
+            resolvedAvatar =
+              cleanAvatar(storeObj.logoUrl || storeObj.logo_url || storeObj.avatar || storeObj.avatarUrl) ||
+              cleanAvatar(sellerObj.avatar || sellerObj.avatarUrl || sellerObj.avatar_url) ||
+              cleanAvatar(info.avatarUrl || info.avatar_url || info.avatar);
+            resolvedLocation =
+              storeObj.location ||
+              storeObj.address ||
+              info.location ||
+              info.address ||
+              info.province ||
+              null;
+            resolvedRating =
+              ratingObj?.averageRating ??
+              ratingObj?.average_rating ??
+              (typeof info.rating === 'number' || typeof info.rating === 'string' ? info.rating : null) ??
+              info.averageRating ??
+              null;
+            resolvedReviewCount =
+              ratingObj?.totalReviews ??
+              ratingObj?.total_reviews ??
+              info.reviewCount ??
+              info.totalReviews ??
+              0;
           }
         }
-        if (auctionSellerId) {
-          const profile = await getPublicUserProfile(auctionSellerId);
-          if (active && profile) {
-            setSellerProfileState({
-              key: fetchKey,
-              data: {
-                id: profile.id || auctionSellerId,
-                sellerId: profile.id || auctionSellerId,
-                storeId: profile.storeId || profile.id || auctionSellerId,
-                name:
-                  profile.store_name ||
-                  profile.storeName ||
-                  profile.fullName ||
-                  profile.full_name ||
-                  profile.name ||
-                  'Đối tác đấu giá NEXUS',
-                avatar: profile.avatarUrl || profile.avatar_url || profile.avatar || null,
-                location: profile.address || profile.province || null,
-              },
-            });
+
+        const profileLookupId = resolvedId || auctionSellerId;
+        if (profileLookupId && (!resolvedAvatar || !resolvedName || !resolvedLocation)) {
+          const profile = await getPublicUserProfile(profileLookupId);
+          if (profile) {
+            resolvedId = resolvedId || profile.id || profileLookupId;
+            resolvedStoreId = resolvedStoreId || profile.storeId || profile.id || profileLookupId;
+            resolvedName =
+              resolvedName ||
+              profile.store_name ||
+              profile.storeName ||
+              profile.fullName ||
+              profile.full_name ||
+              profile.name ||
+              null;
+            resolvedAvatar =
+              resolvedAvatar ||
+              cleanAvatar(
+                profile.storeAvatar ||
+                  profile.store_avatar ||
+                  profile.logoUrl ||
+                  profile.logo_url ||
+                  profile.avatarUrl ||
+                  profile.avatar_url ||
+                  profile.avatar
+              );
+            resolvedLocation =
+              resolvedLocation ||
+              profile.address ||
+              profile.province ||
+              profile.location ||
+              null;
           }
+        }
+
+        if (active && (resolvedName || resolvedAvatar || resolvedId)) {
+          setSellerProfileState({
+            key: fetchKey,
+            data: {
+              id: resolvedId || auctionSellerId,
+              sellerId: resolvedId || auctionSellerId,
+              storeId: resolvedStoreId || resolvedId || auctionSellerId,
+              name: resolvedName || 'Đối tác đấu giá NEXUS',
+              avatar: resolvedAvatar,
+              location: resolvedLocation,
+              rating: resolvedRating,
+              reviewCount: resolvedReviewCount,
+            },
+          });
         }
       } catch {
         // Fallback cleanly to auction.seller if available

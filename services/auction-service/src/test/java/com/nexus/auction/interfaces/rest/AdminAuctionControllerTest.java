@@ -14,6 +14,7 @@ import com.nexus.auction.application.dto.AdminAuctionSummaryDto;
 import com.nexus.auction.application.dto.AuctionResponse;
 import com.nexus.auction.application.dto.PageResponse;
 import com.nexus.auction.application.port.in.AdminAuctionUseCase;
+import com.nexus.auction.application.service.AdminAuctionDossierService;
 import com.nexus.auction.domain.model.AuctionStatus;
 import com.nexus.auction.domain.model.VisibilityType;
 import com.nexus.auction.infrastructure.config.SecurityConfig;
@@ -36,7 +37,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(AdminAuctionController.class)
+@WebMvcTest({AdminAuctionController.class, AdminAuctionDossierController.class})
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
 class AdminAuctionControllerTest {
 
@@ -48,6 +49,8 @@ class AdminAuctionControllerTest {
 
     @MockBean
     private AdminAuctionUseCase adminService;
+    @MockBean
+    private AdminAuctionDossierService dossierService;
 
     @MockBean
     private JwtDecoder jwtDecoder;
@@ -58,6 +61,20 @@ class AdminAuctionControllerTest {
     private UUID productId;
     private UUID skuId;
     private Instant now;
+
+    @Test
+    void dossierRequiresAdminAndReturnsTheRequestedAuction() throws Exception {
+        String endpoint = "/api/v1/admin/auctions/" + auctionId;
+        mockMvc.perform(get(endpoint).with(jwt().authorities(new SimpleGrantedAuthority("ROLE_BUYER"))))
+                .andExpect(status().isForbidden());
+
+        when(dossierService.get(auctionId)).thenReturn(new AdminAuctionDossierService.Dossier(
+                sampleResponse(AuctionStatus.CANCELLED, true), null));
+        mockMvc.perform(get(endpoint).with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.auction.id").value(auctionId.toString()))
+                .andExpect(jsonPath("$.data.auction.cancelled_by_admin").value(true));
+    }
 
     @BeforeEach
     void setUp() {

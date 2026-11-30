@@ -52,6 +52,10 @@ export function formatTicketCategoryLabel(category) {
     PAYMENT_WALLET: 'Nạp / Rút ví',
     ACCOUNT_SECURITY: 'Bảo mật tài khoản',
     DISPUTE_ESCROW: 'Khiếu nại & Ký quỹ',
+    AUCTION_BIDDING: 'Sự cố trả giá',
+    AUCTION_PAYMENT: 'Sự cố thanh toán hoặc ký quỹ',
+    AUCTION_SECURITY: 'Sự cố bảo mật đấu giá',
+    AUCTION_OTHER: 'Sự cố đấu giá khác',
     BILLING_ESCROW: 'Thanh toán & Ký quỹ',
     PAYMENT_ESCROW: 'Thanh toán & Ký quỹ',
     ESCROW: 'Thanh toán & Ký quỹ',
@@ -449,6 +453,7 @@ export function normalizeTicketDetail(t) {
       role: isUnassigned ? 'Đang chờ tiếp nhận' : 'Chuyên viên phụ trách',
       initials: isUnassigned ? 'UN' : computeInitials(assignedName, 'AD'),
     },
+    auctionId: t.auctionId || null,
     queueRouting: t.queueRouting || `Hàng đợi: ${categoryLabel}`,
     tags: Array.isArray(t.tags)
       ? t.tags

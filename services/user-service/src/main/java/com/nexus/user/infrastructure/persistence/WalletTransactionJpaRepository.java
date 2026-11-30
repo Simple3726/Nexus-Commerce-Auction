@@ -13,6 +13,22 @@ import java.util.UUID;
 
 @Repository
 public interface WalletTransactionJpaRepository extends JpaRepository<WalletTransactionJpaEntity, UUID> {
+
+    @Query("""
+            SELECT new com.nexus.user.application.dto.AdminAuctionWalletEntry(
+                t.id, w.userId, t.referenceId, t.holdReferenceId, t.referenceType, t.amount,
+                t.holdBalanceBefore, t.holdBalanceAfter, t.status, t.createdAt)
+            FROM WalletTransactionJpaEntity t JOIN WalletJpaEntity w ON w.id = t.walletId
+            WHERE (t.referenceType IN ('AUCTION_DEPOSIT', 'AUCTION_DEPOSIT_HOLD', 'AUCTION_DEPOSIT_RELEASE',
+                                       'AUCTION_DEPOSIT_SETTLE', 'AUCTION_DEPOSIT_FORFEIT_SETTLE',
+                                       'AUCTION_DEPOSIT_FORFEIT_CREDIT')
+                   AND (t.referenceId = :auctionId OR t.referenceId LIKE CONCAT(:auctionId, ':%')))
+               OR (t.referenceType = 'ORDER_PAYMENT'
+                   AND (t.holdReferenceId = :auctionId OR t.holdReferenceId LIKE CONCAT(:auctionId, ':%')))
+            ORDER BY t.createdAt, t.id
+            """)
+    java.util.List<com.nexus.user.application.dto.AdminAuctionWalletEntry> findAuctionWalletEntries(
+            @Param("auctionId") String auctionId);
     Page<WalletTransactionJpaEntity> findByWalletIdOrderByCreatedAtDesc(UUID walletId, Pageable pageable);
 
     Optional<WalletTransactionJpaEntity> findByReferenceId(String referenceId);

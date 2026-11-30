@@ -681,10 +681,25 @@ export const ProfileAddressesTab = ({
           safeWards = wardsList || [];
           setWards(safeWards);
         }
-        if (locData.ward && safeWards.length > 0) {
-          const matchedWard =
-            administrativeCatalog.findCatalogWard(safeWards, locData.ward) ||
-            findMatchingWard(locData.ward, safeWards);
+        if (safeWards.length > 0) {
+          const wardCandidates = [
+            locData.ward,
+            ...(locData.fullAddress
+              ? String(locData.fullAddress)
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : []),
+          ].filter(Boolean);
+
+          let matchedWard = null;
+          for (const candidate of wardCandidates) {
+            matchedWard =
+              administrativeCatalog.findCatalogWard(safeWards, candidate) ||
+              findMatchingWard(candidate, safeWards);
+            if (matchedWard) break;
+          }
+
           if (matchedWard) {
             setNewAddr((prev) => {
               const updated = {

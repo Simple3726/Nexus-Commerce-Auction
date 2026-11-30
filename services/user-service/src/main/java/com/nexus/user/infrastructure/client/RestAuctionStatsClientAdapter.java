@@ -1,6 +1,7 @@
 package com.nexus.user.infrastructure.client;
 
 import com.nexus.user.application.port.AuctionStatsClientPort;
+import com.nexus.user.application.port.AdminAuctionReferencePort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -8,6 +9,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.time.Duration;
 import java.util.Map;
@@ -16,7 +18,7 @@ import java.util.UUID;
 
 @Slf4j
 @Component
-public class RestAuctionStatsClientAdapter implements AuctionStatsClientPort {
+public class RestAuctionStatsClientAdapter implements AuctionStatsClientPort, AdminAuctionReferencePort {
 
     private final RestClient restClient;
     private final String internalToken;
@@ -39,6 +41,20 @@ public class RestAuctionStatsClientAdapter implements AuctionStatsClientPort {
     RestAuctionStatsClientAdapter(RestClient restClient, String internalToken) {
         this.restClient = restClient;
         this.internalToken = internalToken;
+    }
+
+    @Override
+    public boolean exists(UUID auctionId, String accessToken) {
+        try {
+            restClient.get()
+                    .uri("/api/v1/admin/auctions/{id}", auctionId)
+                    .headers(headers -> headers.setBearerAuth(accessToken))
+                    .retrieve()
+                    .toBodilessEntity();
+            return true;
+        } catch (HttpClientErrorException.NotFound ex) {
+            return false;
+        }
     }
 
     @Override

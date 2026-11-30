@@ -10,11 +10,11 @@ import {
   getAdminAuctionSummary,
 } from '../../api/adminAuctions'
 import { formatVND } from '../../utils/currency'
+import { navigate } from '../../utils/navigation'
 
 const LiveBidStreamModal = lazy(() => import('../../components/admin/auctions/LiveBidStreamModal'))
 const ForceCancelModal = lazy(() => import('../../components/admin/auctions/ForceCancelModal'))
 const CreateAuctionModal = lazy(() => import('../../components/admin/auctions/CreateAuctionModal'))
-const AdminAuctionDetailModal = lazy(() => import('../../components/admin/auctions/AdminAuctionDetailModal'))
 
 const STATUS_FILTER_OPTIONS = [
   { value: 'all', label: 'Tất cả trạng thái' },
@@ -46,6 +46,13 @@ function getStatusFilterFromLocation() {
   const raw = params.get('status')
   if (!raw) return 'all'
   return raw.trim().toLowerCase()
+}
+
+const listParam = (name, fallback) => new URLSearchParams(window.location.search).get(name) || fallback
+const pageParam = () => Math.max(1, Math.floor(Number(listParam('page', 1))) || 1)
+const sizeParam = () => {
+  const size = Number(listParam('size', 20))
+  return Number.isInteger(size) && size >= 1 && size <= 100 ? size : 20
 }
 
 export default function AdminAuctionManagementPage() {
@@ -125,20 +132,26 @@ export default function AdminAuctionManagementPage() {
     }
   }, [auctions])
 
-  const [searchQuery, setSearchQuery] = useState('')
+  const [searchQuery, setSearchQuery] = useState(() => listParam('q', ''))
   const [statusFilter, setStatusFilter] = useState(getStatusFilterFromLocation)
-  const [categoryFilter, setCategoryFilter] = useState('all')
-  const [reserveFilter, setReserveFilter] = useState('all')
-  const [timeframeFilter, setTimeframeFilter] = useState('30d')
+  const [categoryFilter, setCategoryFilter] = useState(() => listParam('category', 'all'))
+  const [reserveFilter, setReserveFilter] = useState(() => listParam('reserve', 'all'))
+  const [timeframeFilter, setTimeframeFilter] = useState(() => listParam('timeframe', '30d'))
 
   const [selectedAuctionIds, setSelectedAuctionIds] = useState([])
-  const [currentPage, setCurrentPage] = useState(1)
-  const [rowsPerPage, setRowsPerPage] = useState(20)
+  const [currentPage, setCurrentPage] = useState(pageParam)
+  const [rowsPerPage, setRowsPerPage] = useState(sizeParam)
 
   useEffect(() => {
     const handlePopState = () => {
+      if (window.location.pathname !== '/admin/auctions' && window.location.pathname !== '/admin/auction-management') return
       setStatusFilter(getStatusFilterFromLocation())
-      setCurrentPage(1)
+      setSearchQuery(listParam('q', ''))
+      setCategoryFilter(listParam('category', 'all'))
+      setReserveFilter(listParam('reserve', 'all'))
+      setTimeframeFilter(listParam('timeframe', '30d'))
+      setCurrentPage(pageParam())
+      setRowsPerPage(sizeParam())
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
@@ -174,8 +187,6 @@ export default function AdminAuctionManagementPage() {
   }
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
-  const [isDetailOpen, setIsDetailOpen] = useState(false)
-  const [selectedAuctionForDetail, setSelectedAuctionForDetail] = useState(null)
   const [isLiveStreamOpen, setIsLiveStreamOpen] = useState(false)
   const [selectedAuctionForStream, setSelectedAuctionForStream] = useState(null)
   const [isForceCancelOpen, setIsForceCancelOpen] = useState(false)
@@ -354,9 +365,22 @@ export default function AdminAuctionManagementPage() {
     setIsForceCancelOpen(false)
   }
 
-  const handleViewDetails = (auction) => {
-    setSelectedAuctionForDetail(auction)
-    setIsDetailOpen(true)
+  const handleViewDetails = (auction, tab = 'overview') => {
+    const list = new URLSearchParams()
+    if (searchQuery) list.set('q', searchQuery)
+    if (statusFilter !== 'all') list.set('status', statusFilter)
+    if (categoryFilter !== 'all') list.set('category', categoryFilter)
+    if (reserveFilter !== 'all') list.set('reserve', reserveFilter)
+    if (timeframeFilter !== '30d') list.set('timeframe', timeframeFilter)
+    if (currentPage !== 1) list.set('page', currentPage)
+    if (rowsPerPage !== 20) list.set('size', rowsPerPage)
+    if (list.size) window.history.replaceState(window.history.state, '', `/admin/auctions?${list}`)
+    else window.history.replaceState(window.history.state, '', '/admin/auctions')
+
+    const detail = new URLSearchParams()
+    if (tab !== 'overview') detail.set('tab', tab)
+    if (list.size) detail.set('list', list.toString())
+    navigate(`/admin/auctions/${encodeURIComponent(auction.id)}${detail.size ? `?${detail}` : ''}`)
   }
 
   return (
@@ -690,19 +714,6 @@ export default function AdminAuctionManagementPage() {
       <AdminFooter />
 
       <Suspense fallback={null}>
-        {isDetailOpen && selectedAuctionForDetail && (
-          <AdminAuctionDetailModal
-            isOpen={isDetailOpen}
-            onClose={() => {
-              setIsDetailOpen(false)
-              setSelectedAuctionForDetail(null)
-            }}
-            auction={selectedAuctionForDetail}
-            onOpenBidMonitor={handleOpenBidMonitor}
-            onForceCancel={handleOpenForceCancel}
-          />
-        )}
-
         {isLiveStreamOpen && selectedAuctionForStream && (
           <LiveBidStreamModal
             isOpen={isLiveStreamOpen}

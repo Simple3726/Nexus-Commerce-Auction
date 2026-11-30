@@ -51,6 +51,22 @@ class AdminOrderControllerTest {
     private JwtDecoder jwtDecoder;
 
     @Test
+    void auctionOrderReferenceRequiresAdminAndCanReturnPendingPaymentOrder() throws Exception {
+        UUID auctionId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        String endpoint = "/api/v1/admin/orders/by-auction/" + auctionId;
+        when(orderApplicationService.getAuctionOrderReference(auctionId))
+                .thenReturn(new OrderApplicationService.AuctionOrderReference(orderId, "ORD-AUC-01", OrderStatus.PENDING_PAYMENT));
+
+        mockMvc.perform(get(endpoint).with(jwt().jwt(builder -> builder.claim("role", "SELLER"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(endpoint).with(jwt().jwt(builder -> builder.claim("role", "ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(orderId.toString()))
+                .andExpect(jsonPath("$.data.status").value("PENDING_PAYMENT"));
+    }
+
+    @Test
     @DisplayName("GET /api/v1/admin/orders returns platform orders")
     void getAdminOrders_returnsList() throws Exception {
         UUID adminId = UUID.randomUUID();

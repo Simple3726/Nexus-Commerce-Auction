@@ -250,10 +250,32 @@ export function AuctionsTable({
                         )}
                       </div>
                     ) : lot.status === 'UPCOMING' ? (
-                      <span className="text-xs text-sky-800 font-medium flex items-center gap-1 tabular-nums">
-                        <Icon name="event" className="size-3.5 text-sky-600" aria-hidden="true" />
-                        Bắt đầu sau {formatSecondsCountdown(lot.timeRemainingSeconds)}
-                      </span>
+                      (() => {
+                        if (adjustedSeconds > 0) {
+                          return (
+                            <span className="text-xs text-sky-800 font-medium flex items-center gap-1 tabular-nums">
+                              <Icon name="event" className="size-3.5 text-sky-600" aria-hidden="true" />
+                              Bắt đầu sau {formatSecondsCountdown(adjustedSeconds)}
+                            </span>
+                          )
+                        }
+                        const endMs = lot.endTime ? new Date(lot.endTime).getTime() : NaN
+                        const isPastEnd = Number.isFinite(endMs) && endMs <= Date.now()
+                        if (isPastEnd) {
+                          return (
+                            <span className="text-xs text-[#52525B] font-medium flex items-center gap-1">
+                              <Icon name="schedule" className="size-3.5 text-neutral-500" aria-hidden="true" />
+                              Đã qua giờ mở
+                            </span>
+                          )
+                        }
+                        return (
+                          <span className="text-xs text-amber-800 font-medium flex items-center gap-1">
+                            <Icon name="hourglass_top" className="size-3.5 text-amber-600" aria-hidden="true" />
+                            Đang chờ kích hoạt...
+                          </span>
+                        )
+                      })()
                     ) : isCancelled ? (
                       <span className="text-xs text-rose-700 font-medium flex items-center gap-1">
                         <Icon name="cancel" className="size-3.5 text-rose-600" aria-hidden="true" />

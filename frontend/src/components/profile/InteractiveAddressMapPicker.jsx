@@ -113,6 +113,157 @@ function buildTileUrls(mapLayer, zoom, tileX, tileY) {
   };
 }
 
+// Public OSM (Photon -> Nominatim) fallback for ArcGIS/OSM map search when backend authoritative provider is unavailable
+const VIETNAM_BBOX = '102.14,8.18,109.46,23.39';
+
+function mapPhotonFeatureToSuggestion(feature, idx) {
+  const coords = feature?.geometry?.coordinates;
+  if (!Array.isArray(coords) || coords.length < 2) return null;
+  const lng = Number(coords[0]);
+  const lat = Number(coords[1]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  const p = feature?.properties || {};
+  const streetLine = [p.housenumber, p.street].filter(Boolean).join(' ').trim();
+  const mainText = (p.name || streetLine || p.district || p.city || '').trim();
+  if (!mainText) return null;
+
+  const ward = (p.district || p.suburb || p.locality || '').trim();
+  const province = (p.city || p.state || '').trim();
+  const secondaryParts = [];
+  if (streetLine && streetLine.toLowerCase() !== mainText.toLowerCase()) {
+    secondaryParts.push(streetLine);
+  }
+  if (ward && ward.toLowerCase() !== mainText.toLowerCase()) {
+    secondaryParts.push(ward);
+  }
+  if (province && province.toLowerCase() !== ward.toLowerCase() && province.toLowerCase() !== mainText.toLowerCase()) {
+    secondaryParts.push(province);
+  }
+  const secondaryText = secondaryParts.join(', ');
+  const description = [mainText, secondaryText].filter(Boolean).join(', ');
+  const streetAddress = [p.name, streetLine && streetLine !== p.name ? streetLine : '']
+    .filter(Boolean)
+    .join(', ')
+    .trim() || mainText;
+
+  return {
+    placeId: `osm-photon-${p.osm_type || 'N'}-${p.osm_id || idx}`,
+    mainText,
+    secondaryText,
+    description,
+    streetAddress,
+    ward,
+    province,
+    placeName: p.name || '',
+    suggestedLabel: extractSuggestedAddressLabel(p.name || mainText),
+    latitude: Number(lat.toFixed(7)),
+    longitude: Number(lng.toFixed(7)),
+    provider: 'OSM',
+    authoritative: false,
+  };
+}
+
+function mapNominatimItemToSuggestion(item, idx) {
+  const lat = Number(item?.lat);
+  const lng = Number(item?.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  const addr = item?.address || {};
+  const streetLine = [addr.house_number, addr.road].filter(Boolean).join(' ').trim();
+  const mainText = (
+    item.name ||
+    streetLine ||
+    (item.display_name ? item.display_name.split(',')[0] : '')
+  ).trim();
+  if (!mainText) return null;
+
+  const ward = (addr.suburb || addr.quarter || addr.village || addr.town || addr.city_district || '').trim();
+  const province = (addr.city || addr.state || addr.province || '').trim();
+  const description = (item.display_name || [mainText, ward, province].filter(Boolean).join(', ')).trim();
+  const secondaryParts = [];
+  if (streetLine && streetLine.toLowerCase() !== mainText.toLowerCase()) secondaryParts.push(streetLine);
+  if (ward && ward.toLowerCase() !== mainText.toLowerCase()) secondaryParts.push(ward);
+  if (province && province.toLowerCase() !== ward.toLowerCase()) secondaryParts.push(province);
+
+  return {
+    placeId: `osm-nom-${item.place_id || idx}`,
+    mainText,
+    secondaryText: secondaryParts.join(', ') || description,
+    description,
+    streetAddress: [item.name, streetLine && streetLine !== item.name ? streetLine : '']
+      .filter(Boolean)
+      .join(', ')
+      .trim() || mainText,
+    ward,
+    province,
+    placeName: item.name || '',
+    suggestedLabel: extractSuggestedAddressLabel(item.name || mainText),
+    latitude: Number(lat.toFixed(7)),
+    longitude: Number(lng.toFixed(7)),
+    provider: 'OSM',
+    authoritative: false,
+  };
+}
+
+async function searchOsmPlacesFallback(query, { lat, lng, limit = 5, signal } = {}) {
+  if (typeof fetch !== 'function' || !query || query.trim().length < 2) return [];
+  const q = query.trim();
+
+  // 1. Try Photon (fast OSM autocomplete with Vietnam bounding box & location bias)
+  try {
+    const photonParams = new URLSearchParams({
+      q,
+      limit: String(limit),
+      bbox: VIETNAM_BBOX,
+    });
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      photonParams.set('lat', String(lat));
+      photonParams.set('lon', String(lng));
+    }
+    const resp = await fetch(`https://photon.komoot.io/api/?${photonParams.toString()}`, {
+      method: 'GET',
+      signal,
+    });
+    if (resp.ok) {
+      const json = await resp.json();
+      const features = Array.isArray(json?.features) ? json.features : [];
+      const mapped = features.map(mapPhotonFeatureToSuggestion).filter(Boolean);
+      if (mapped.length > 0) {
+        return mapped.slice(0, limit);
+      }
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
+  }
+
+  // 2. Fallback to OpenStreetMap Nominatim Vietnam search
+  try {
+    const nomParams = new URLSearchParams({
+      q,
+      format: 'json',
+      addressdetails: '1',
+      countrycodes: 'vn',
+      limit: String(limit),
+    });
+    const resp = await fetch(`https://nominatim.openstreetmap.org/search?${nomParams.toString()}`, {
+      method: 'GET',
+      headers: { 'Accept-Language': 'vi,en' },
+      signal,
+    });
+    if (resp.ok) {
+      const list = await resp.json();
+      if (Array.isArray(list)) {
+        return list.map(mapNominatimItemToSuggestion).filter(Boolean).slice(0, limit);
+      }
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
+  }
+
+  return [];
+}
+
 const InteractiveAddressMapPickerComponent = ({
   latitude,
   longitude,
@@ -219,6 +370,8 @@ const InteractiveAddressMapPickerComponent = ({
   const searchAbortRef = useRef(null);
   const reverseAbortRef = useRef(null);
   const reverseCacheRef = useRef(new Map());
+  const osmSearchCacheRef = useRef(new Map());
+  const searchBoxContainerRef = useRef(null);
   const interactionRef = useRef({
     mode: null, // 'pan' | 'marker' | null
     pointerId: null,
@@ -506,6 +659,66 @@ const InteractiveAddressMapPickerComponent = ({
     }
   }, [googleMapReady, markerPos]);
 
+  // Close autocomplete dropdown when clicking outside the search box
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (
+        searchBoxContainerRef.current &&
+        !searchBoxContainerRef.current.contains(event.target)
+      ) {
+        setShowDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  // Unified search: backend provider first, then free OSM (Photon -> Nominatim) fallback on ArcGIS/OSM map
+  const fetchSuggestionsWithFallback = useCallback(
+    async (queryText, signal) => {
+      const q = queryText.trim();
+      if (q.length < 2) return [];
+
+      try {
+        const list = await autocompleteAddress(q, {
+          lat: markerPos.lat,
+          lng: markerPos.lng,
+          limit: 5,
+          signal,
+        });
+        if (Array.isArray(list) && list.length > 0) {
+          return list;
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError' || signal?.aborted) {
+          throw err;
+        }
+        // Backend authoritative provider unavailable (e.g. missing GOOGLE_PLACES_API_KEY) -> fall through to OSM
+      }
+
+      if (pinChallengeMode) {
+        return [];
+      }
+
+      const cacheKey = q.toLowerCase();
+      if (osmSearchCacheRef.current.has(cacheKey)) {
+        return osmSearchCacheRef.current.get(cacheKey);
+      }
+
+      const fallbackList = await searchOsmPlacesFallback(q, {
+        lat: markerPos.lat,
+        lng: markerPos.lng,
+        limit: 5,
+        signal,
+      });
+      if (fallbackList.length > 0) {
+        osmSearchCacheRef.current.set(cacheKey, fallbackList);
+      }
+      return fallbackList;
+    },
+    [markerPos.lat, markerPos.lng, pinChallengeMode]
+  );
+
   // Autocomplete input handler with 250ms debounce & AbortController
   const handleSearchChange = (e) => {
     const val = e.target.value;
@@ -530,12 +743,7 @@ const InteractiveAddressMapPickerComponent = ({
       searchAbortRef.current = controller;
       setIsSearching(true);
       try {
-        const list = await autocompleteAddress(val.trim(), {
-          lat: markerPos.lat,
-          lng: markerPos.lng,
-          limit: 5,
-          signal: controller.signal,
-        });
+        const list = await fetchSuggestionsWithFallback(val.trim(), controller.signal);
         if (!controller.signal.aborted) {
           setSuggestions(Array.isArray(list) ? list : []);
           setShowDropdown(true);
@@ -543,6 +751,7 @@ const InteractiveAddressMapPickerComponent = ({
       } catch (err) {
         if (err?.name !== 'AbortError' && !controller.signal.aborted) {
           setSuggestions([]);
+          setShowDropdown(false);
         }
       } finally {
         if (searchAbortRef.current === controller) {
@@ -690,12 +899,7 @@ const InteractiveAddressMapPickerComponent = ({
     searchAbortRef.current = controller;
     setIsSearching(true);
     try {
-      const list = await autocompleteAddress(q, {
-        lat: markerPos.lat,
-        lng: markerPos.lng,
-        limit: 5,
-        signal: controller.signal,
-      });
+      const list = await fetchSuggestionsWithFallback(q, controller.signal);
       if (!controller.signal.aborted) {
         const results = Array.isArray(list) ? list : [];
         setSuggestions(results);
@@ -1056,7 +1260,7 @@ const InteractiveAddressMapPickerComponent = ({
       {/* Search Bar + Use Current Location Row */}
       <div className="flex items-center gap-2">
         {/* Smart Address Autocomplete Search Box */}
-        <div className="relative flex-1 min-w-0">
+        <div ref={searchBoxContainerRef} className="relative flex-1 min-w-0">
           <div className="relative flex items-center">
             <button
               type="button"
@@ -1112,7 +1316,7 @@ const InteractiveAddressMapPickerComponent = ({
             <ul
               role="listbox"
               aria-label="Gợi ý địa chỉ"
-              className="absolute z-30 mt-1.5 w-full bg-surface-container-lowest border border-line rounded-xl shadow-[0_14px_38px_-8px_rgba(27,28,26,0.18)] max-h-52 overflow-y-auto p-1.5 space-y-0.5"
+              className="absolute z-50 mt-1.5 w-full bg-surface-container-lowest border border-line rounded-xl shadow-[0_14px_38px_-8px_rgba(27,28,26,0.18)] max-h-52 overflow-y-auto p-1.5 space-y-0.5"
             >
               {suggestions.map((item, idx) => (
                 <li key={item.placeId || item.place_id || idx}>
@@ -1138,6 +1342,14 @@ const InteractiveAddressMapPickerComponent = ({
                 </li>
               ))}
             </ul>
+          )}
+          {showDropdown && !isSearching && suggestions.length === 0 && searchQuery.trim().length >= 2 && (
+            <div
+              role="status"
+              className="absolute z-50 mt-1.5 w-full bg-surface-container-lowest border border-line rounded-xl shadow-[0_14px_38px_-8px_rgba(27,28,26,0.18)] px-3 py-2.5 text-xs text-secondary"
+            >
+              Không tìm thấy gợi ý cho &ldquo;{searchQuery.trim()}&rdquo;. Hãy thử nhập rõ hơn tên đường hoặc địa danh.
+            </div>
           )}
         </div>
 

@@ -39,7 +39,7 @@ export function formatVND(amount) {
 }
 
 export function formatSecondsCountdown(seconds) {
-  if (seconds <= 0) return 'Closed'
+  if (seconds <= 0) return 'Đã kết thúc'
   const h = Math.floor(seconds / 3600)
   const m = Math.floor((seconds % 3600) / 60)
   const s = seconds % 60

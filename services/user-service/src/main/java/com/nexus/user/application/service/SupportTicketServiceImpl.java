@@ -3,6 +3,7 @@ package com.nexus.user.application.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.common.exception.BusinessException;
+import com.nexus.user.application.dto.request.AuctionIncidentRequest;
 import com.nexus.user.application.dto.request.CreateTicketRequest;
 import com.nexus.user.application.dto.request.TicketReplyRequest;
 import com.nexus.user.application.dto.response.TicketResponse;
@@ -83,6 +84,37 @@ public class SupportTicketServiceImpl implements SupportTicketService {
     @Transactional
     public TicketResponse createCustomerTicket(UUID userId, CreateTicketRequest request) {
         String generatedNumber = "TCK-" + (1000 + (int) (Math.random() * 9000));
+        return persistTicket(userId, request, generatedNumber, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TicketResponse> getAuctionIncidents(UUID auctionId) {
+        return ticketRepository.findByAuctionIdOrderByCreatedAtDescTicketIdDesc(auctionId).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public TicketResponse reportAuctionIncident(UUID adminId, UUID auctionId, AuctionIncidentRequest incident) {
+        UUID ticketKey = UUID.nameUUIDFromBytes((adminId + ":" + auctionId + ":" + incident.requestId())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String ticketNumber = "INC-" + ticketKey;
+        ticketRepository.lockAuctionIncident(ticketNumber);
+        return ticketRepository.findByTicketNumberIgnoreCase(ticketNumber)
+                .map(this::toResponse)
+                .orElseGet(() -> persistTicket(adminId, CreateTicketRequest.builder()
+                        .subject(incident.subject())
+                        .description(incident.description())
+                        .category("AUCTION_" + incident.type().name())
+                        .priority(incident.priority().name())
+                        .referenceCode(auctionId.toString())
+                        .user(CreateTicketRequest.UserInfo.builder().role("ADMIN").build())
+                        .build(), ticketNumber, auctionId));
+    }
+
+    private TicketResponse persistTicket(UUID userId, CreateTicketRequest request, String generatedNumber, UUID auctionId) {
 
         User resolvedUser = (userId != null && userRepository != null)
                 ? userRepository.findByIdNotDeleted(userId).orElse(null)
@@ -116,6 +148,7 @@ public class SupportTicketServiceImpl implements SupportTicketService {
                 .userRole(userRole)
                 .userPhone(userPhone)
                 .referenceCode(request.getReferenceCode())
+                .auctionId(auctionId)
                 .userName(userName)
                 .userEmail(userEmail)
                 .description(request.getDescription() != null ? request.getDescription().trim() : "")
@@ -348,6 +381,7 @@ public class SupportTicketServiceImpl implements SupportTicketService {
                 .userRole(entity.getUserRole())
                 .userPhone(entity.getUserPhone())
                 .referenceCode(entity.getReferenceCode())
+                .auctionId(entity.getAuctionId())
                 .user(TicketResponse.UserInfo.builder()
                         .id(entity.getUserId())
                         .name(entity.getUserName())

@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { formatVND } from '../../../utils/currency'
 import { uploadProductImages } from '../../../api/media'
+import { getCategories } from '../../../api/catalog'
 import {
   Button,
   Dialog,
@@ -61,7 +62,47 @@ export default function CreateAuctionModal({
   const [imageFileName, setImageFileName] = useState(null)
   const [isUploadingImage, setIsUploadingImage] = useState(false)
   const [isDraggingOver, setIsDraggingOver] = useState(false)
+  const [globalCategories, setGlobalCategories] = useState([])
   const fileInputRef = useRef(null)
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+    let active = true
+    getCategories({ scope: 'GLOBAL', size: 200 })
+      .then((res) => {
+        if (!active) return
+        const rawList = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
+        const flattened = []
+        const seen = new Set()
+        const pushItem = (item) => {
+          const name = String(item?.name || '').trim()
+          if (!name || seen.has(name.toLowerCase())) return
+          seen.add(name.toLowerCase())
+          flattened.push({ value: name, label: name })
+          if (Array.isArray(item?.children)) {
+            item.children.forEach(pushItem)
+          }
+        }
+        rawList.forEach(pushItem)
+        if (flattened.length > 0) {
+          setGlobalCategories(flattened)
+        }
+      })
+      .catch(() => {
+        // Fallback to CATEGORY_OPTIONS
+      })
+    return () => {
+      active = false
+    }
+  }, [isOpen])
+
+  const categoryOptions = useMemo(() => {
+    const base = globalCategories.length > 0 ? globalCategories : CATEGORY_OPTIONS
+    if (formData.category && !base.some((opt) => opt.value === formData.category)) {
+      return [{ value: formData.category, label: formData.category }, ...base]
+    }
+    return base
+  }, [globalCategories, formData.category])
 
   if (!isOpen) return null
 
@@ -234,10 +275,11 @@ export default function CreateAuctionModal({
                     sku: generateFriendlySku(nextCat),
                   }))
                 }
-                searchable={false}
+                searchable={true}
+                searchPlaceholder="Tìm nhanh danh mục..."
                 size="sm"
                 ariaLabel="Danh mục lô đấu giá"
-                options={CATEGORY_OPTIONS}
+                options={categoryOptions}
                 className="w-full bg-[#FAF9F5] border-[#E5E5E0] rounded-lg text-xs text-[#222222]"
               />
             </div>

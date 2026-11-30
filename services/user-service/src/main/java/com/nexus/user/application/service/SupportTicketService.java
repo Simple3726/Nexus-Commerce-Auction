@@ -1,6 +1,7 @@
 package com.nexus.user.application.service;
 
 import com.nexus.user.application.dto.request.CreateTicketRequest;
+import com.nexus.user.application.dto.request.AuctionIncidentRequest;
 import com.nexus.user.application.dto.request.TicketReplyRequest;
 import com.nexus.user.application.dto.response.TicketResponse;
 
@@ -18,6 +19,10 @@ public interface SupportTicketService {
     TicketResponse createTicket(CreateTicketRequest request);
 
     TicketResponse createCustomerTicket(UUID userId, CreateTicketRequest request);
+
+    List<TicketResponse> getAuctionIncidents(UUID auctionId);
+
+    TicketResponse reportAuctionIncident(UUID adminId, UUID auctionId, AuctionIncidentRequest incident);
 
     TicketResponse updateTicketStatus(String ticketNumber, String status);
 

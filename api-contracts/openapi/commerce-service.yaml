@@ -229,6 +229,32 @@ paths:
         '200':
           description: Seller analytics metrics
 
+  /api/v1/admin/orders/by-auction/{auctionId}:
+    get:
+      summary: Tìm đơn hàng liên kết với phiên đấu giá
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: auctionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Thông tin tham chiếu đơn hàng nếu đã tạo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid, nullable: true }
+                      orderNumber: { type: string, nullable: true }
+                      status: { type: string, nullable: true }
+        '400': { description: ID phiên không hợp lệ }
+        '401': { description: Chưa xác thực }
+        '403': { description: Yêu cầu quyền ADMIN }
+
   /api/v1/admin/orders/analytics:
     get:
       summary: Get platform-wide GMV, recent orders, top sellers, and category revenue for Admin

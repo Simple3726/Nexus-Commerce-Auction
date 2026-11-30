@@ -1,6 +1,7 @@
 package com.nexus.user.application.service;
 
 import com.nexus.user.application.dto.request.CreateTicketRequest;
+import com.nexus.user.application.dto.request.AuctionIncidentRequest;
 import com.nexus.user.application.dto.response.TicketResponse;
 import com.nexus.user.infrastructure.persistence.SupportTicketJpaEntity;
 import com.nexus.user.infrastructure.persistence.SupportTicketJpaRepository;
@@ -18,6 +19,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -30,6 +34,30 @@ class SupportTicketServiceTest {
     private SupportTicketServiceImpl supportTicketService;
 
     private SupportTicketJpaEntity sampleTicket;
+
+    @Test
+    void incidentRetriesReuseTheSameTicketAndKeepTheAuthenticatedReporter() {
+        UUID auctionId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        var request = new AuctionIncidentRequest(UUID.randomUUID(), AuctionIncidentRequest.Type.SECURITY,
+                AuctionIncidentRequest.Priority.HIGH, "Suspicious bids", "Review the bids in this lot.");
+        when(ticketRepository.findByTicketNumberIgnoreCase(anyString()))
+                .thenReturn(Optional.empty()).thenAnswer(invocation -> Optional.of(sampleTicket));
+        when(ticketRepository.save(any(SupportTicketJpaEntity.class))).thenAnswer(invocation -> {
+            sampleTicket = invocation.getArgument(0);
+            sampleTicket.setTicketId(UUID.randomUUID());
+            return sampleTicket;
+        });
+
+        TicketResponse first = supportTicketService.reportAuctionIncident(adminId, auctionId, request);
+        TicketResponse replay = supportTicketService.reportAuctionIncident(adminId, auctionId, request);
+
+        assertThat(replay.getTicketNumber()).isEqualTo(first.getTicketNumber());
+        assertThat(first.getAuctionId()).isEqualTo(auctionId);
+        assertThat(first.getUserId()).isEqualTo(adminId);
+        verify(ticketRepository, times(2)).lockAuctionIncident(first.getTicketNumber());
+        verify(ticketRepository).save(any(SupportTicketJpaEntity.class));
+    }
 
     @BeforeEach
     void setUp() {
