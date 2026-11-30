@@ -65,7 +65,7 @@ export default function SellerPromotionMetrics({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D45E20] rounded-lg shadow-xs transition-all active:scale-[0.99] cursor-pointer"
             >
               <Icon name="add" className="size-4 text-white" />
-              <span>+ Tạo voucher mới</span>
+              <span>Tạo voucher mới</span>
             </button>
           )}
         </div>

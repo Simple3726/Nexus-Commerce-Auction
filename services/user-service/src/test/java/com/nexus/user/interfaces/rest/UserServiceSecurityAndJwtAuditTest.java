@@ -17,7 +17,9 @@ import com.nexus.user.application.dto.TokenResponse;
 import com.nexus.user.application.dto.WalletEscrowResponse;
 import com.nexus.user.application.dto.WalletResponse;
 import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.application.port.AdminAuctionReferencePort;
 import com.nexus.user.application.service.ReputationService;
+import com.nexus.user.application.service.SupportTicketService;
 import com.nexus.user.application.service.UserAddressService;
 import com.nexus.user.application.service.UserPermissionService;
 import com.nexus.user.application.service.UserService;
@@ -28,6 +30,7 @@ import com.nexus.user.infrastructure.gateway.vnpay.VnPayProperties;
 import com.nexus.user.infrastructure.security.InternalTokenAuthenticationFilter;
 import com.nexus.user.infrastructure.security.JwtIssuerImpl;
 import com.nexus.user.infrastructure.security.SecurityConfig;
+import com.nexus.user.infrastructure.persistence.WalletTransactionJpaRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -81,6 +84,8 @@ import org.springframework.test.web.servlet.MockMvc;
         UserController.class,
         UserAddressController.class,
         AdminUserController.class,
+        AdminAuctionIncidentController.class,
+        AdminAuctionWalletController.class,
         JwkSetController.class
 })
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
@@ -109,6 +114,42 @@ class UserServiceSecurityAndJwtAuditTest {
 
     @MockBean
     private VnPayProperties vnPayProperties;
+
+    @MockBean
+    private SupportTicketService supportTickets;
+    @MockBean
+    private AdminAuctionReferencePort auctionReference;
+    @MockBean
+    private WalletTransactionJpaRepository walletTransactions;
+
+    @Test
+    void auctionIncidentsAndWalletAreAdminOnlyAndUnknownAuctionCannotCreateIncident() throws Exception {
+        UUID auctionId = UUID.randomUUID();
+        String buyerJwt = issueToken(UUID.randomUUID(), "BUYER", Instant.now().plusSeconds(600));
+        String sellerJwt = issueToken(UUID.randomUUID(), "SELLER", Instant.now().plusSeconds(600));
+        String adminJwt = issueToken(UUID.randomUUID(), "ADMIN", Instant.now().plusSeconds(600));
+        String incidentUrl = "/api/v1/admin/tickets/auction-incidents/" + auctionId;
+        String walletUrl = "/api/v1/admin/auction-wallet/" + auctionId;
+        String body = """
+                {"requestId":"%s","type":"BIDDING","priority":"HIGH","subject":"Review bid","description":"Suspicious bid"}
+                """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(post(incidentUrl).header("Authorization", "Bearer " + buyerJwt)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(walletUrl).header("Authorization", "Bearer " + sellerJwt))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(incidentUrl).header("Authorization", "Bearer " + adminJwt)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("AUCTION_NOT_FOUND"));
+        verify(supportTickets, never()).reportAuctionIncident(any(), any(), any());
+
+        when(walletTransactions.findAuctionWalletEntries(auctionId.toString())).thenReturn(List.of());
+        mockMvc.perform(get(walletUrl).header("Authorization", "Bearer " + adminJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray());
+    }
 
     // -------------------------------------------------------------------------
     // Group D — Internal API Direct Service Authentication & Fail-Closed

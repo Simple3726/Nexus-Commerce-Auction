@@ -1,5 +1,12 @@
 import { SYSTEM_PERMISSION_MODULES } from '../../../constants/adminRoles'
 
+const ROLE_BADGE_LABELS = {
+  'SYSTEM CORE': 'Cốt lõi hệ thống',
+  COMMERCIAL: 'Thương mại',
+  STANDARD: 'Tiêu chuẩn',
+  CUSTOM: 'Tùy chỉnh',
+}
+
 export default function RolePermissionDrawer({
   isOpen,
   onClose,
@@ -51,11 +58,11 @@ export default function RolePermissionDrawer({
                   {role.name}
                 </h2>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${getBadgeClasses(
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${getBadgeClasses(
                     role.badgeColor
                   )}`}
                 >
-                  {role.badgeType}
+                  {ROLE_BADGE_LABELS[role.badgeType] || role.badgeType}
                 </span>
                 {role.isSystem && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
@@ -95,7 +102,9 @@ export default function RolePermissionDrawer({
                 Người Dùng Đang Gán
               </span>
               <span className="text-sm font-bold text-[#222222]">
-                {role.assignedUsersCount?.toLocaleString() || 0} tài khoản
+                {role.assignedUsersCount == null
+                  ? '—'
+                  : `${role.assignedUsersCount.toLocaleString('vi-VN')} tài khoản`}
               </span>
             </div>
           </div>

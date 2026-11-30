@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import Transaction from './Transaction'
+import { FeedbackProvider } from '../../context/FeedbackContext'
 import * as ordersApi from '../../api/orders'
 import * as userApi from '../../api/user'
 
@@ -34,7 +35,6 @@ describe('Transaction Ledger & Escrow page integration', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     window.history.replaceState({}, '', '/admin/transactions')
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.spyOn(ordersApi, 'fetchAdminOrders').mockResolvedValue(sampleOrders)
     vi.spyOn(ordersApi, 'updateAdminOrderStatus').mockResolvedValue({ ...sampleOrders[0], status: 'DELIVERED' })
     vi.spyOn(userApi, 'getPublicUserProfile').mockResolvedValue({
@@ -48,7 +48,7 @@ describe('Transaction Ledger & Escrow page integration', () => {
   })
 
   it('loads real orders into VND ledger and dispatches DELIVERED / REFUNDED status updates', async () => {
-    render(<Transaction />)
+    render(<Transaction />, { wrapper: FeedbackProvider })
 
     expect(await screen.findByText('TXN-2026-501')).toBeInTheDocument()
     expect(screen.getAllByText('20.000.000 đ').length).toBeGreaterThanOrEqual(1)
@@ -57,6 +57,10 @@ describe('Transaction Ledger & Escrow page integration', () => {
     expect(screen.queryByRole('columnheader', { name: /Phí Sàn/i })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Giải ngân' }))
+    const releaseDialog = screen.getByRole('dialog', { name: 'Xác nhận giải ngân' })
+    expect(within(releaseDialog).getByText(/TXN-2026-501/)).toBeInTheDocument()
+    expect(ordersApi.updateAdminOrderStatus).not.toHaveBeenCalled()
+    fireEvent.click(within(releaseDialog).getByRole('button', { name: 'Giải ngân' }))
 
     await waitFor(() => {
       expect(ordersApi.updateAdminOrderStatus).toHaveBeenCalledWith(
@@ -67,7 +71,12 @@ describe('Transaction Ledger & Escrow page integration', () => {
       )
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tiền' }))
+    expect(await screen.findByText('Đã giải ngân thành công giao dịch TXN-2026-501')).toBeInTheDocument()
+    const refundButton = await screen.findByRole('button', { name: 'Hoàn tiền' })
+    await waitFor(() => expect(refundButton).toBeEnabled())
+    fireEvent.click(refundButton)
+    const refundDialog = screen.getByRole('dialog', { name: 'Xác nhận hoàn tiền' })
+    fireEvent.click(within(refundDialog).getByRole('button', { name: 'Hoàn tiền' }))
 
     await waitFor(() => {
       expect(ordersApi.updateAdminOrderStatus).toHaveBeenCalledWith(
@@ -77,6 +86,23 @@ describe('Transaction Ledger & Escrow page integration', () => {
         false
       )
     })
+    expect(await screen.findByText('Đã hoàn tiền thành công giao dịch TXN-2026-501')).toBeInTheDocument()
+  })
+
+  it('cancels without updating and displays a failure when a confirmed refund is rejected', async () => {
+    vi.mocked(ordersApi.updateAdminOrderStatus).mockRejectedValueOnce(new Error('Giao dịch đã thay đổi trạng thái'))
+    render(<Transaction />, { wrapper: FeedbackProvider })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Hoàn tiền' }))
+    const dialog = screen.getByRole('dialog', { name: 'Xác nhận hoàn tiền' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(ordersApi.updateAdminOrderStatus).not.toHaveBeenCalled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Hoàn tiền' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hoàn tiền' }))
+    expect(await screen.findByText(/Không thể hoàn tiền giao dịch TXN-2026-501.*Giao dịch đã thay đổi trạng thái/)).toBeInTheDocument()
+    expect(ordersApi.updateAdminOrderStatus).toHaveBeenCalledTimes(1)
   })
 
   it('uses Nimbus Sans font, accessible table headers, PaginationBar, and lazy detail drawer', async () => {

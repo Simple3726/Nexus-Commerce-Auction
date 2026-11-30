@@ -287,7 +287,7 @@ export default function AdminRoleManagementPage() {
           `"${r.code}"`,
           `"${r.badgeType}"`,
           `"${r.privilegeCount}/${r.totalPrivileges}"`,
-          `"${r.assignedUsersCount}"`,
+          `"${r.assignedUsersCount ?? ''}"`,
           `"${r.isSystem ? 'YES' : 'NO'}"`,
         ].join(',')
       ),
@@ -534,7 +534,7 @@ export default function AdminRoleManagementPage() {
                 ref={searchInputRef}
                 id="role-search-input"
                 type="text"
-                placeholder="Tìm kiếm theo tên vai trò, mã role_code, mô tả..."
+                placeholder="Tìm kiếm theo tên vai trò, mã định danh, mô tả..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value)

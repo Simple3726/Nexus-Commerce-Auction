@@ -9,7 +9,6 @@ export default function AdminAuctionTable({
   onViewDetails,
   onOpenBidMonitor,
   onForceCancel,
-  onActionToast,
   currentPage = 1,
   onPageChange,
   rowsPerPage = 20,
@@ -164,13 +163,14 @@ export default function AdminAuctionTable({
                           />
                         </div>
                         <div className="flex flex-col min-w-0 max-w-[280px]">
-                          <span
+                          <button
+                            type="button"
                             onClick={() => onViewDetails(auction)}
-                            className="text-sm font-semibold text-[#1b1c1a] truncate hover:text-[#E46E2E] cursor-pointer"
+                            className="truncate text-left text-sm font-semibold text-[#1b1c1a] hover:text-[#E46E2E] cursor-pointer focus-visible:ring-2 focus-visible:ring-primary/40"
                             title={auction.title}
                           >
                             {auction.title}
-                          </span>
+                          </button>
                           <div className="flex items-center gap-2 text-xs text-[#555555] mt-1 whitespace-nowrap">
                             <span className="tabular-nums bg-[#efeeea] px-1.5 py-0.5 rounded text-[#222222] font-semibold">
                               {auction.code}
@@ -395,36 +395,12 @@ export default function AdminAuctionTable({
                           </Button>
                         )}
 
-                        {isUpcoming && (
+                        {(isEscrow || isEnded || isCancelled) && (
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon-xs"
-                            onClick={() =>
-                              onActionToast(
-                                `Đang mở chỉnh sửa lịch trình cho phiên ${auction.code}`
-                              )
-                            }
-                            aria-label={`Chỉnh sửa lịch trình ${auction.code}`}
-                            className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
-                            title="Chỉnh sửa lịch trình"
-                          >
-                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                              edit_calendar
-                            </span>
-                          </Button>
-                        )}
-
-                        {(isEscrow || isEnded) && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() =>
-                              onActionToast(
-                                `Đã mở sổ cái quyết toán ký quỹ cho phiên ${auction.code}`
-                              )
-                            }
+                            onClick={() => onViewDetails(auction, 'deposits')}
                             aria-label={`Xem sổ cái quyết toán ${auction.code}`}
                             className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
                             title="Xem sổ cái quyết toán"
@@ -435,36 +411,26 @@ export default function AdminAuctionTable({
                           </Button>
                         )}
 
-                        {(isEscrow || isEnded) && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() =>
-                              onActionToast(
-                                `Đã hiển thị nhật ký kiểm toán cho phiên ${auction.code}`
-                              )
-                            }
-                            aria-label={`Nhật ký kiểm toán ${auction.code}`}
-                            className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
-                            title="Nhật ký kiểm toán"
-                          >
-                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                              history
-                            </span>
-                          </Button>
-                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => onViewDetails(auction, 'timeline')}
+                          aria-label={`Nhật ký phiên đấu giá ${auction.code}`}
+                          className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
+                          title="Nhật ký phiên đấu giá"
+                        >
+                          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                            history
+                          </span>
+                        </Button>
 
                         {isCancelled && (
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon-xs"
-                            onClick={() =>
-                              onActionToast(
-                                `Báo cáo sự cố bảo mật cho phiên ${auction.code}`
-                              )
-                            }
+                            onClick={() => onViewDetails(auction, 'incidents')}
                             aria-label={`Xem biên bản hủy phiên ${auction.code}`}
                             className="rounded hover:bg-[#efeeea] text-[#ba1a1a] hover:text-[#222222]"
                             title="Xem biên bản hủy phiên"

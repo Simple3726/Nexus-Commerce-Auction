@@ -98,7 +98,7 @@ describe('SellerCategoriesPage Component', () => {
     expect(screen.getByText('Custom Mechanical Keyboards')).toBeInTheDocument()
 
     // Primary CTA
-    expect(screen.getByText('+ Thêm danh mục')).toBeInTheDocument()
+    expect(screen.getByText('Thêm danh mục')).toBeInTheDocument()
   })
 
   it('filters store categories when typing in search input', () => {
@@ -125,7 +125,7 @@ describe('SellerCategoriesPage Component', () => {
   it('opens Add Category modal when clicking + Add Category button', () => {
     render(<SellerCategoriesPage />)
 
-    const addBtn = screen.getByRole('button', { name: /\+ Thêm danh mục/i })
+    const addBtn = screen.getByRole('button', { name: /Thêm danh mục/i })
     fireEvent.click(addBtn)
 
     expect(screen.getByText('Thêm danh mục mới')).toBeInTheDocument()
@@ -139,7 +139,7 @@ describe('SellerCategoriesPage Component', () => {
     render(<SellerCategoriesPage />)
 
     // Open modal
-    const addBtn = screen.getByRole('button', { name: /\+ Thêm danh mục/i })
+    const addBtn = screen.getByRole('button', { name: /Thêm danh mục/i })
     fireEvent.click(addBtn)
 
     // Fill form

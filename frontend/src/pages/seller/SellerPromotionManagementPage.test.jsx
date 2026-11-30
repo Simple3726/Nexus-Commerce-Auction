@@ -71,7 +71,7 @@ describe('SellerPromotionManagementPage Component', () => {
       expect(screen.getByRole('heading', { level: 1, name: /Quản lý voucher gian hàng/i })).toBeInTheDocument()
     })
     expect(screen.getByText('Voucher gian hàng')).toBeInTheDocument()
-    expect(screen.getByText('+ Tạo voucher mới')).toBeInTheDocument()
+    expect(screen.getByText('Tạo voucher mới')).toBeInTheDocument()
 
     // Status tabs
     expect(screen.getByText('Tất cả voucher')).toBeInTheDocument()
@@ -131,7 +131,7 @@ describe('SellerPromotionManagementPage Component', () => {
       expect(screen.getByRole('heading', { level: 1, name: /Quản lý voucher gian hàng/i })).toBeInTheDocument()
     })
 
-    const createBtn = screen.getByText('+ Tạo voucher mới').closest('button')
+    const createBtn = screen.getByText('Tạo voucher mới').closest('button')
     fireEvent.click(createBtn)
 
     await waitFor(() => {

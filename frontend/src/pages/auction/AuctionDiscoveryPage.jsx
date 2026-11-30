@@ -169,15 +169,15 @@ function DiscoveryLoadingGrid() {
       role="status"
       aria-live="polite"
       aria-label="Đang tải danh sách phiên đấu giá"
-      className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7"
+      className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
     >
       {[1, 2, 3, 4, 5, 6].map((idx) => (
         <Card
           key={idx}
           className="rounded-2xl border-[#EAEAEA] bg-white overflow-hidden animate-pulse motion-reduce:animate-none"
         >
-          <div className="aspect-[4/3] bg-[#e9e8e2]" />
-          <CardContent className="p-5 space-y-4">
+          <div className="aspect-[16/10] bg-[#e9e8e2]" />
+          <CardContent className="p-4 space-y-3">
             <div className="h-3 w-24 bg-[#e9e8e2] rounded-full" />
             <div className="h-6 w-3/4 bg-[#e9e8e2] rounded-full" />
             <div className="pt-4 border-t border-[#EAEAEA] flex justify-between">
@@ -554,13 +554,13 @@ export function AuctionDiscoveryPage() {
         {/* Editorial Hero Header */}
         <section
           aria-labelledby="auction-discovery-heading"
-          className="relative overflow-hidden bg-gradient-to-b from-[#F4F3EE] to-[#FAF9F5] border-b border-[#EAEAEA] py-8 sm:py-10"
+          className="relative overflow-hidden bg-gradient-to-b from-[#F4F3EE] to-[#FAF9F5] border-b border-[#EAEAEA] py-5 sm:py-6"
         >
-          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-2xl">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="min-w-0 flex-1">
               <Badge
                 variant="warm"
-                className="mb-3 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] bg-[#E46E2E]/12 text-[#9A3412] border-[#E46E2E]/30 gap-2"
+                className="mb-2 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] bg-[#E46E2E]/12 text-[#9A3412] border-[#E46E2E]/30 gap-2"
               >
                 <span
                   aria-hidden="true"
@@ -570,40 +570,38 @@ export function AuctionDiscoveryPage() {
               </Badge>
               <h1
                 id="auction-discovery-heading"
-                className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-[#1b1c1a] leading-[1.12]"
+                className="text-2xl sm:text-[28px] lg:text-[30px] font-bold tracking-tight text-[#1b1c1a] leading-tight"
               >
                 Khám Phá Các Phiên Đấu Giá Trực Tuyến
               </h1>
-              <p className="mt-3 text-sm sm:text-base text-[#434343] max-w-xl leading-relaxed">
+              <p className="mt-1.5 text-sm text-[#52525B] max-w-2xl leading-relaxed">
                 Tham gia đặt giá trực tiếp cho các phiên đấu giá hàng hiệu, đồng hồ cao cấp, nghệ thuật và công nghệ độc bản được kiểm định minh bạch.
               </p>
             </div>
 
             <Card className="border-[#EAEAEA] bg-white rounded-2xl shadow-2xs shrink-0">
-              <CardContent className="px-5 py-4 flex items-center gap-5 sm:gap-6">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#52525B]">
-                    Tổng số phiên hiện tại
+              <CardContent className="px-4 py-3 flex items-center divide-x divide-[#EAEAEA]">
+                <div className="px-3.5 first:pl-1 last:pr-1 whitespace-nowrap">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#52525B]">
+                    Tổng số phiên
                   </p>
-                  <p className="text-xl sm:text-2xl font-bold text-[#1b1c1a] tabular-nums mt-0.5">
+                  <p className="text-lg sm:text-xl font-bold text-[#1b1c1a] tabular-nums mt-0.5">
                     {auctions.length} phiên
                   </p>
                 </div>
-                <div className="h-9 w-px bg-[#EAEAEA]" aria-hidden="true" />
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#52525B]">
+                <div className="px-3.5 first:pl-1 last:pr-1 whitespace-nowrap">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#52525B]">
                     Đang diễn ra
                   </p>
-                  <p className="text-xl sm:text-2xl font-bold text-[#C2410C] tabular-nums mt-0.5">
+                  <p className="text-lg sm:text-xl font-bold text-[#C2410C] tabular-nums mt-0.5">
                     {statusCounts.LIVE} phiên
                   </p>
                 </div>
-                <div className="hidden sm:block h-9 w-px bg-[#EAEAEA]" aria-hidden="true" />
-                <div className="hidden sm:block">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#52525B]">
+                <div className="hidden sm:block px-3.5 first:pl-1 last:pr-1 whitespace-nowrap">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#52525B]">
                     Sắp mở
                   </p>
-                  <p className="text-xl sm:text-2xl font-bold text-[#1b1c1a] tabular-nums mt-0.5">
+                  <p className="text-lg sm:text-xl font-bold text-[#1b1c1a] tabular-nums mt-0.5">
                     {statusCounts.UPCOMING} phiên
                   </p>
                 </div>
@@ -616,10 +614,10 @@ export function AuctionDiscoveryPage() {
         <section
           ref={gridTopRef}
           aria-label="Danh sách phiên đấu giá và lịch sử đặt giá"
-          className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 mt-7"
+          className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 mt-5"
         >
           {/* Status Tabs + Personal Bid History Tab */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#EAEAEA]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#EAEAEA]">
             <Tabs
               value={activeTab}
               onValueChange={(nextTab) => {
@@ -634,7 +632,7 @@ export function AuctionDiscoveryPage() {
               >
                 <TabsTrigger
                   value="LIVE"
-                  className="rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all data-[state=active]:bg-[#1b1c1a] data-[state=active]:text-[#FAF9F5] data-[state=inactive]:text-[#434343] gap-2"
+                  className="rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-[#1b1c1a] data-[state=active]:text-[#FAF9F5] data-[state=inactive]:text-[#434343] gap-2"
                 >
                   <span
                     aria-hidden="true"
@@ -648,7 +646,7 @@ export function AuctionDiscoveryPage() {
 
                 <TabsTrigger
                   value="UPCOMING"
-                  className="rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all data-[state=active]:bg-[#1b1c1a] data-[state=active]:text-[#FAF9F5] data-[state=inactive]:text-[#434343] gap-2"
+                  className="rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-[#1b1c1a] data-[state=active]:text-[#FAF9F5] data-[state=inactive]:text-[#434343] gap-2"
                 >
                   Sắp mở
                   <span className="text-xs opacity-85 tabular-nums">({statusCounts.UPCOMING})</span>
@@ -656,7 +654,7 @@ export function AuctionDiscoveryPage() {
 
                 <TabsTrigger
                   value="ENDED"
-                  className="rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all data-[state=active]:bg-[#1b1c1a] data-[state=active]:text-[#FAF9F5] data-[state=inactive]:text-[#434343] gap-2"
+                  className="rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-[#1b1c1a] data-[state=active]:text-[#FAF9F5] data-[state=inactive]:text-[#434343] gap-2"
                 >
                   Đã kết thúc
                   <span className="text-xs opacity-85 tabular-nums">({statusCounts.ENDED})</span>
@@ -664,7 +662,7 @@ export function AuctionDiscoveryPage() {
 
                 <TabsTrigger
                   value="MY_BIDS"
-                  className="rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all data-[state=active]:bg-[#C2410C] data-[state=active]:text-white data-[state=inactive]:text-[#434343] gap-2"
+                  className="rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-[#C2410C] data-[state=active]:text-white data-[state=inactive]:text-[#434343] gap-2"
                 >
                   <span className="material-symbols-outlined text-[16px] leading-none" aria-hidden="true">history</span>
                   Lịch sử đặt giá cá nhân
@@ -675,7 +673,7 @@ export function AuctionDiscoveryPage() {
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2 text-xs font-semibold text-[#434343]"
+              className="flex items-center gap-2 text-xs font-semibold text-[#434343] whitespace-nowrap shrink-0"
             >
               <span className="material-symbols-outlined text-[16px] leading-none text-[#C2410C]" aria-hidden="true">auto_awesome</span>
               {activeTab === 'MY_BIDS' ? (
@@ -744,9 +742,9 @@ export function AuctionDiscoveryPage() {
               <div
                 role="search"
                 aria-label="Bộ lọc tìm kiếm phiên đấu giá"
-                className="mt-6 flex flex-col lg:flex-row items-stretch lg:items-center gap-3 bg-white p-3.5 rounded-2xl border border-[#EAEAEA] shadow-2xs"
+                className="mt-4 flex flex-col lg:flex-row items-stretch lg:items-center gap-3 bg-white p-3 rounded-2xl border border-[#EAEAEA] shadow-2xs"
               >
-                <div className="relative flex-grow">
+                <div className="relative flex-1 min-w-0">
                   <label htmlFor="auction-search-input" className="sr-only">
                     Tìm theo tên phiên đấu giá
                   </label>
@@ -786,7 +784,7 @@ export function AuctionDiscoveryPage() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   <Select
                     id="auction-category-select"
                     ariaLabel="Lọc theo danh mục"
@@ -799,7 +797,7 @@ export function AuctionDiscoveryPage() {
                     options={categoryOptions}
                     size="sm"
                     triggerClassName="bg-[#FAF9F5] border-[#EAEAEA] hover:border-[#C2410C]/45"
-                    className="w-full sm:w-auto sm:min-w-[180px]"
+                    className="w-full sm:w-[175px]"
                   />
 
                   <Select
@@ -814,7 +812,7 @@ export function AuctionDiscoveryPage() {
                     options={PRICE_RANGE_OPTIONS}
                     size="sm"
                     triggerClassName="bg-[#FAF9F5] border-[#EAEAEA] hover:border-[#C2410C]/45"
-                    className="w-full sm:w-auto sm:min-w-[175px]"
+                    className="w-full sm:w-[175px]"
                   />
 
                   <Select
@@ -829,7 +827,7 @@ export function AuctionDiscoveryPage() {
                     options={SORT_OPTIONS}
                     size="sm"
                     triggerClassName="bg-[#FAF9F5] border-[#EAEAEA] hover:border-[#C2410C]/45"
-                    className="w-full sm:w-auto sm:min-w-[195px]"
+                    className="w-full sm:w-[175px]"
                   />
 
                   {hasActiveFilters && (
@@ -838,7 +836,7 @@ export function AuctionDiscoveryPage() {
                       variant="soft"
                       size="sm"
                       onClick={handleResetFilters}
-                      className="text-xs font-bold text-[#9A3412] border-[#E46E2E]/30 hover:bg-[#E46E2E]/15"
+                      className="h-9 text-xs font-bold text-[#9A3412] border-[#E46E2E]/30 hover:bg-[#E46E2E]/15 whitespace-nowrap shrink-0"
                     >
                       Xóa bộ lọc
                     </Button>
@@ -847,7 +845,7 @@ export function AuctionDiscoveryPage() {
               </div>
 
               {/* Auctions Grid */}
-              <div className="mt-7">
+              <div className="mt-5">
                 {isLoading ? (
                   <DiscoveryLoadingGrid />
                 ) : filteredAuctions.length === 0 ? (
@@ -904,7 +902,7 @@ export function AuctionDiscoveryPage() {
                   </Card>
                 ) : (
                   <>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                       {paginatedAuctions.map((item, idx) => {
                         const isAboveFold = idx < 3;
                         const status = getNormalizedStatus(item);
@@ -923,7 +921,7 @@ export function AuctionDiscoveryPage() {
                               className="group relative w-full bg-white rounded-2xl border-[#EAEAEA] overflow-hidden shadow-2xs hover:shadow-lg hover:border-[#E46E2E]/45 hover:-translate-y-0.5 transition-all duration-200 motion-reduce:transition-none motion-reduce:hover:translate-y-0 flex flex-col cursor-pointer"
                             >
                               {/* Image Frame */}
-                              <div className="relative aspect-[4/3] bg-[#F4F3EE] overflow-hidden">
+                              <div className="relative aspect-[16/10] bg-[#F4F3EE] overflow-hidden">
                                 <img
                                   src={getPrimaryImage(item)}
                                   alt={title}
@@ -979,7 +977,7 @@ export function AuctionDiscoveryPage() {
                               </div>
 
                               {/* Content */}
-                              <CardContent className="p-5 flex flex-col flex-grow justify-between gap-4">
+                              <CardContent className="p-4 flex flex-col flex-grow justify-between gap-3">
                                 <div>
                                   <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#52525B]">
                                     <span className="truncate">{item.category || 'Đấu giá tuyển chọn'}</span>
@@ -987,7 +985,7 @@ export function AuctionDiscoveryPage() {
                                   </div>
                                   <h2
                                     id={titleId}
-                                    className="mt-2 text-base sm:text-lg font-bold text-[#1b1c1a] leading-snug line-clamp-2"
+                                    className="mt-1.5 text-[15px] sm:text-base font-bold text-[#1b1c1a] leading-snug line-clamp-2 min-h-[2.75rem]"
                                   >
                                     <a
                                       href={auctionPath}
@@ -1003,12 +1001,12 @@ export function AuctionDiscoveryPage() {
                                   </h2>
                                 </div>
 
-                                <div className="pt-4 border-t border-[#EAEAEA] flex items-end justify-between gap-3">
-                                  <div>
-                                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
+                                <div className="pt-3.5 border-t border-[#EAEAEA] flex items-end justify-between gap-2.5">
+                                  <div className="min-w-0">
+                                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#52525B] whitespace-nowrap">
                                       {isUpcoming ? 'Giá khởi điểm' : 'Giá hiện tại'}
                                     </p>
-                                    <p className="text-lg sm:text-xl font-bold text-[#1b1c1a] tabular-nums mt-0.5">
+                                    <p className="text-base sm:text-lg font-bold text-[#1b1c1a] tabular-nums mt-0.5 whitespace-nowrap">
                                       {formatVND(currentPrice)}
                                     </p>
                                   </div>
@@ -1026,8 +1024,8 @@ export function AuctionDiscoveryPage() {
                                     }: ${title}`}
                                     className={
                                       isLive
-                                        ? 'rounded-xl px-4 text-xs font-bold gap-1.5 bg-[#1b1c1a] text-[#FAF9F5] hover:bg-[#C2410C] hover:text-white'
-                                        : 'rounded-xl px-4 text-xs font-bold gap-1.5 border-[#EAEAEA] bg-[#FAF9F5] text-[#1b1c1a] hover:bg-[#1b1c1a] hover:text-[#FAF9F5]'
+                                        ? 'rounded-xl px-3.5 text-xs font-bold gap-1.5 bg-[#1b1c1a] text-[#FAF9F5] hover:bg-[#C2410C] hover:text-white whitespace-nowrap shrink-0'
+                                        : 'rounded-xl px-3.5 text-xs font-bold gap-1.5 border-[#EAEAEA] bg-[#FAF9F5] text-[#1b1c1a] hover:bg-[#1b1c1a] hover:text-[#FAF9F5] whitespace-nowrap shrink-0'
                                     }
                                   >
                                     {isLive ? 'Vào phòng đấu giá' : 'Xem chi tiết'}

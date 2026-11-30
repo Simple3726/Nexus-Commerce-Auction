@@ -113,7 +113,7 @@ public class PlaceBidTxExecutor {
         }
 
         Instant previousEndTime = auction.getEndTime();
-        boolean isBuyNow = auction.getBuyNowPrice() != null && cmd.amount().compareTo(auction.getBuyNowPrice()) >= 0;
+        boolean isBuyNow = auction.isBuyNowTriggered(cmd.amount());
         BigDecimal bidAmountToPlace = isBuyNow ? auction.getBuyNowPrice() : cmd.amount();
 
         // Kiểm tra BR-09 (chống tự đấu giá, bước giá) & BR-10 (Anti-Sniping) trong Domain Aggregate

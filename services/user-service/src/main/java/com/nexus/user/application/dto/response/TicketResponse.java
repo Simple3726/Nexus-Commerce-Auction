@@ -27,6 +27,7 @@ public class TicketResponse {
     private String userRole;
     private String userPhone;
     private String referenceCode;
+    private UUID auctionId;
     private UserInfo user;
     private String description;
     private List<String> attachments;

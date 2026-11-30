@@ -166,15 +166,14 @@ public class PlaceBidService implements PlaceBidUseCase {
             throw new BusinessException(AuctionErrorCode.AUCTION_NOT_ACTIVE);
         }
 
+        boolean buyNow = auction.isBuyNowTriggered(cmd.amount());
         BigDecimal minNext = auction.minimumNextBid();
-        if (cmd.amount() == null || cmd.amount().compareTo(minNext) < 0) {
+        if (!buyNow && (cmd.amount() == null || cmd.amount().compareTo(minNext) < 0)) {
             throw new BusinessException(AuctionErrorCode.BID_TOO_LOW,
                     "Giá tối thiểu hợp lệ: " + minNext.toPlainString());
         }
 
-        BigDecimal effectiveBid = (auction.getBuyNowPrice() != null && cmd.amount().compareTo(auction.getBuyNowPrice()) >= 0)
-                ? auction.getBuyNowPrice()
-                : cmd.amount();
+        BigDecimal effectiveBid = buyNow ? auction.getBuyNowPrice() : cmd.amount();
 
         List<AuctionDeposit> heldDeposits = depositRepository != null
                 ? depositRepository.findByBidderIdAndStatus(cmd.bidderId(), AuctionDepositStatus.HELD)

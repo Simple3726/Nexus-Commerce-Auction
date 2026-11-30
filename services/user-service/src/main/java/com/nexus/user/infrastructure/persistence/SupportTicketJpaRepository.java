@@ -18,6 +18,11 @@ public interface SupportTicketJpaRepository extends JpaRepository<SupportTicketJ
 
     List<SupportTicketJpaEntity> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    List<SupportTicketJpaEntity> findByAuctionIdOrderByCreatedAtDescTicketIdDesc(UUID auctionId);
+
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(:ticketNumber, 0))", nativeQuery = true)
+    int lockAuctionIncident(@Param("ticketNumber") String ticketNumber);
+
     @Query("""
             SELECT t FROM SupportTicketJpaEntity t
             WHERE t.userId = :userId

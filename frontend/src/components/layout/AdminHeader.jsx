@@ -76,7 +76,7 @@ const NAV_GROUPS = [
         title: 'Hồ Sơ & Định Danh',
         links: [
           { label: 'Danh Sách Người Dùng', path: '/admin/users', id: 'users', icon: 'manage_accounts' },
-          { label: 'Duyệt Cửa Hàng (Store Approvals)', path: '/admin/store-approvals', id: 'store-approvals', icon: 'approval' },
+          { label: 'Duyệt Cửa Hàng', path: '/admin/store-approvals', id: 'store-approvals', icon: 'approval' },
           {
             label: 'Xác Thực Định Danh (KYC)',
             path: '/admin/coming-soon?feature=kyc-verification',

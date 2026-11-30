@@ -121,7 +121,7 @@ export default function CreateRoleModal({
         ? 'Toàn quyền gốc (*)'
         : null,
       permissionPills: formData.permissions.slice(0, 3),
-      assignedUsersCount: roleToEdit?.assignedUsersCount ?? 0,
+      assignedUsersCount: roleToEdit?.assignedUsersCount ?? null,
       assignedUsersUnit: roleToEdit?.assignedUsersUnit || 'người dùng',
       securityNote: roleToEdit?.securityNote || 'Cấu hình qua cổng RBAC',
       isSystem: roleToEdit?.isSystem ?? false,

@@ -1,8 +1,13 @@
+import { sanitizeDescriptionHtml } from '../../utils/htmlDescription';
+
 export const AuctionSpecsAndProvenance = ({
   description,
   specifications = [],
   provenance = [],
 }) => {
+  const hasHtmlTags = typeof description === 'string' && /<[a-z][\s\S]*>/i.test(description);
+  const cleanHtml = hasHtmlTags ? sanitizeDescriptionHtml(description) : '';
+
   return (
     <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-5 sm:p-8 space-y-6 shadow-2xs">
       {/* Title & Narrative Description */}
@@ -10,9 +15,16 @@ export const AuctionSpecsAndProvenance = ({
         <h2 className="text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
           Thông số kỹ thuật &amp; Tổng quan chi tiết
         </h2>
-        <p className="text-sm sm:text-base text-secondary mt-3 leading-relaxed">
-          {description || 'Chưa có mô tả chi tiết cho lô đấu giá này.'}
-        </p>
+        {hasHtmlTags && cleanHtml ? (
+          <div
+            className="text-sm sm:text-base text-secondary mt-3 leading-relaxed space-y-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+            dangerouslySetInnerHTML={{ __html: cleanHtml }}
+          />
+        ) : (
+          <p className="text-sm sm:text-base text-secondary mt-3 leading-relaxed whitespace-pre-line">
+            {description || 'Chưa có mô tả chi tiết cho lô đấu giá này.'}
+          </p>
+        )}
       </div>
 
       {/* Specifications Matrix */}

@@ -94,9 +94,12 @@ export const OrdersBidsHistoryPage = () => {
     setTimeout(() => setToastMessage(''), 3500);
   };
 
-  const reloadOrders = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const reloadOrders = useCallback(async (options) => {
+    const isSilent = options?.silent === true;
+    if (!isSilent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const data = await fetchOrders({
         status: activeTab === 'ALL' || activeTab === 'REFUNDED' ? undefined : activeTab,
@@ -108,14 +111,23 @@ export const OrdersBidsHistoryPage = () => {
           ? rawList.filter((o) => o.status === 'REFUNDED' || Boolean(o.refundRequest))
           : rawList;
       setOrders(list);
+      if (!isSilent) {
+        setError(null);
+      }
       dispatch(setOrdersForTab({ tab: activeTab, items: list }));
     } catch (err) {
       console.error('Error fetching orders:', err);
-      setError(err?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại sau.');
+      if (!isSilent) {
+        setError(err?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại sau.');
+      }
     } finally {
-      setLoading(false);
+      if (!isSilent) {
+        setLoading(false);
+      }
     }
   }, [activeTab, dispatch]);
+
+  const silentReloadOrders = useCallback(() => reloadOrders({ silent: true }), [reloadOrders]);
 
   const handleRealtimeOrderEvent = useCallback(
     (event) => {
@@ -146,16 +158,16 @@ export const OrdersBidsHistoryPage = () => {
         })
       );
       if (!matched) {
-        reloadOrders();
+        silentReloadOrders();
       }
     },
-    [reloadOrders]
+    [silentReloadOrders]
   );
 
   useOrderRealtimeSync({
     enabled: viewMode === 'ORDERS',
     onOrderEvent: handleRealtimeOrderEvent,
-    onSyncFallback: reloadOrders,
+    onSyncFallback: silentReloadOrders,
   });
 
   useEffect(() => {

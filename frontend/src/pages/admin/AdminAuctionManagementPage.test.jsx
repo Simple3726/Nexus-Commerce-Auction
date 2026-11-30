@@ -47,6 +47,23 @@ describe('AdminAuctionManagementPage integration', () => {
       image: 'https://cdn.example.com/leica.jpg',
       seller: { id: 'slr-2', name: 'Saigon Optics', badge: 'Đã xác minh', score: '96/100' },
     },
+    {
+      id: 'auc-3',
+      code: 'AUC-2026-03',
+      title: 'Keychron Q1 Pro Custom',
+      sku: 'SKU-KEY-Q1',
+      category: 'Keyboards',
+      status: 'upcoming',
+      statusLabel: 'SẮP DIỄN RA',
+      currentBid: 4500000,
+      currentBidFormatted: '4.500.000 đ',
+      startPriceFormatted: '4.500.000 đ',
+      reserveStatus: 'Không đặt giá sàn',
+      reserveMet: true,
+      bidCount: 0,
+      image: 'https://cdn.example.com/keychron.jpg',
+      seller: { id: 'slr-3', name: 'Mech Studio', badge: 'VIP', score: '98/100' },
+    },
   ]
 
   beforeEach(() => {
@@ -79,5 +96,26 @@ describe('AdminAuctionManagementPage integration', () => {
 
     expect(await screen.findByText('Rolex Submariner Vintage 1968')).toBeInTheDocument()
     expect(screen.queryByText('Leica M3 Classic')).not.toBeInTheDocument()
+  })
+
+  it('opens the selected auction ledger and preserves the list filters', async () => {
+    window.history.replaceState({}, '', '/admin/auctions?status=ended')
+    const navigate = vi.fn()
+    window.nexusNavigate = navigate
+    try {
+      render(<AdminAuctionManagementPage />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Xem sổ cái quyết toán AUC-2026-02' }))
+      expect(navigate).toHaveBeenCalledWith('/admin/auctions/auc-2?tab=deposits&list=status%3Dended')
+      expect(window.location.search).toBe('?status=ended')
+    } finally {
+      delete window.nexusNavigate
+    }
+  })
+
+  it('omits toast-only edit_calendar placeholder button on upcoming auctions', async () => {
+    render(<AdminAuctionManagementPage />)
+
+    expect(await screen.findByText('Keychron Q1 Pro Custom')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Chỉnh sửa lịch trình/i)).not.toBeInTheDocument()
   })
 })

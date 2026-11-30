@@ -1825,26 +1825,28 @@ export async function reverseGeocode(lat, lng, { signal } = {}) {
     };
   }
 
-  // 1. Try Backend proxy if Goong key is active (skip if backend only echoes static fallback far from pin)
-  try {
-    const params = new URLSearchParams({
-      lat: String(numLat),
-      lng: String(numLng),
-    });
-    const data = await request(`/users/geocoding/reverse?${params.toString()}`, {
-      method: 'GET',
-      signal,
-    });
-    const loc = data?.data || data;
-    const formatted = String(loc?.formattedAddress || loc?.formatted_address || '').trim();
-    const isStaticEcho =
-      loc?.provider !== 'GOONG' && STATIC_FALLBACK_ADDRESSES.has(formatted.toLowerCase());
-    if (loc && formatted && !isStaticEcho) {
-      reverseMemCache.set(cacheKey, loc);
-      return loc;
+  // 1. Try Backend proxy only when backend geocoding is enabled
+  if (isAddressGeocodingEnabled()) {
+    try {
+      const params = new URLSearchParams({
+        lat: String(numLat),
+        lng: String(numLng),
+      });
+      const data = await request(`/users/geocoding/reverse?${params.toString()}`, {
+        method: 'GET',
+        signal,
+      });
+      const loc = data?.data || data;
+      const formatted = String(loc?.formattedAddress || loc?.formatted_address || '').trim();
+      const isStaticEcho =
+        loc?.provider !== 'GOONG' && STATIC_FALLBACK_ADDRESSES.has(formatted.toLowerCase());
+      if (loc && formatted && !isStaticEcho) {
+        reverseMemCache.set(cacheKey, loc);
+        return loc;
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) throw err;
     }
-  } catch (err) {
-    if (err?.name === 'AbortError' || signal?.aborted) throw err;
   }
 
   // 2. Real street-level reverse geocoding via ArcGIS World Geocode Server (Vietnamese language)
@@ -1853,37 +1855,135 @@ export async function reverseGeocode(lat, lng, { signal } = {}) {
     const resp = await fetch(arcGisUrl, { signal });
     if (resp.ok) {
       const json = await resp.json();
-      const addr = json.address || {};
-      const cleanedLabel = String(addr.LongLabel || addr.Match_addr || '')
-        .replace(/,\s*VNM$/i, '')
-        .replace(/,\s*\d{5,6}(?=,|$)/g, '')
-        .trim();
-      const full = cleanedLabel || addr.PlaceName || `${numLat.toFixed(6)}, ${numLng.toFixed(6)}`;
-      const street =
-        [addr.AddNum, addr.Address].filter(Boolean).join(' ') ||
-        addr.PlaceName ||
-        full.split(',')[0]?.trim() ||
-        '';
-      const ward = normalizeVietnamAdminName(addr.Neighborhood || addr.District || '');
-      const province = normalizeVietnamAdminName(
-        addr.Region || addr.Subregion || addr.City || ''
-      );
-      const poiLabel = extractSuggestedAddressLabel(addr.PlaceName || '');
-      const resolved = {
-        placeId: `geo:${numLat.toFixed(7)},${numLng.toFixed(7)}`,
-        formattedAddress: full,
-        placeName: poiLabel,
-        suggestedLabel: poiLabel,
-        streetAddress: street,
-        ward,
-        province,
-        country: addr.CntryName || 'Vietnam',
-        latitude: Number(numLat.toFixed(7)),
-        longitude: Number(numLng.toFixed(7)),
-        provider: 'ARCGIS',
-      };
-      reverseMemCache.set(cacheKey, resolved);
-      return resolved;
+      const addr = !json?.error && json?.address ? json.address : null;
+      const cleanedLabel = addr
+        ? String(addr.LongLabel || addr.Match_addr || '')
+            .replace(/,\s*VNM$/i, '')
+            .replace(/,\s*\d{5,6}(?=,|$)/g, '')
+            .trim()
+        : '';
+      if (addr && (cleanedLabel || addr.PlaceName || addr.Address)) {
+        const full = cleanedLabel || addr.PlaceName || addr.Address;
+        const street =
+          [addr.AddNum, addr.Address].filter(Boolean).join(' ') ||
+          addr.PlaceName ||
+          full.split(',')[0]?.trim() ||
+          '';
+        const ward = normalizeVietnamAdminName(addr.Neighborhood || addr.District || '');
+        const province = normalizeVietnamAdminName(
+          addr.Region || addr.Subregion || addr.City || ''
+        );
+        const poiLabel = extractSuggestedAddressLabel(addr.PlaceName || '');
+        const resolved = {
+          placeId: `geo:${numLat.toFixed(7)},${numLng.toFixed(7)}`,
+          formattedAddress: full,
+          placeName: poiLabel,
+          suggestedLabel: poiLabel,
+          streetAddress: street,
+          ward,
+          province,
+          country: addr.CntryName || 'Vietnam',
+          latitude: Number(numLat.toFixed(7)),
+          longitude: Number(numLng.toFixed(7)),
+          provider: 'ARCGIS',
+        };
+        reverseMemCache.set(cacheKey, resolved);
+        return resolved;
+      }
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
+  }
+
+  // 3. Fallback to OpenStreetMap Nominatim reverse geocoding (free, no token required)
+  try {
+    const nomUrl = `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&zoom=18&lat=${numLat}&lon=${numLng}`;
+    const resp = await fetch(nomUrl, {
+      method: 'GET',
+      headers: { 'Accept-Language': 'vi,en' },
+      signal,
+    });
+    if (resp.ok) {
+      const json = await resp.json();
+      const addr = !json?.error && json?.address ? json.address : null;
+      if (addr) {
+        const streetLine = [addr.house_number, addr.road].filter(Boolean).join(' ').trim();
+        const street =
+          [json.name, streetLine && streetLine !== json.name ? streetLine : '']
+            .filter(Boolean)
+            .join(', ')
+            .trim() ||
+          streetLine ||
+          (json.display_name ? json.display_name.split(',')[0].trim() : '');
+        const ward = normalizeVietnamAdminName(
+          addr.suburb || addr.quarter || addr.village || addr.town || addr.neighbourhood || addr.city_district || ''
+        );
+        const province = normalizeVietnamAdminName(
+          addr.city || addr.state || addr.province || ''
+        );
+        const full =
+          [street, ward, province].filter(Boolean).join(', ') ||
+          String(json.display_name || '').trim();
+        if (full) {
+          const poiLabel = extractSuggestedAddressLabel(json.name || '');
+          const resolved = {
+            placeId: `osm-nom:${json.place_id || `${numLat.toFixed(7)},${numLng.toFixed(7)}`}`,
+            formattedAddress: full,
+            placeName: poiLabel,
+            suggestedLabel: poiLabel,
+            streetAddress: street,
+            ward,
+            province,
+            country: addr.country || 'Vietnam',
+            latitude: Number(numLat.toFixed(7)),
+            longitude: Number(numLng.toFixed(7)),
+            provider: 'OSM',
+          };
+          reverseMemCache.set(cacheKey, resolved);
+          return resolved;
+        }
+      }
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
+  }
+
+  // 4. Fallback to Photon reverse geocoding (Komoot OSM)
+  try {
+    const photonUrl = `https://photon.komoot.io/reverse?lat=${numLat}&lon=${numLng}`;
+    const resp = await fetch(photonUrl, { method: 'GET', signal });
+    if (resp.ok) {
+      const json = await resp.json();
+      const p = json?.features?.[0]?.properties;
+      if (p) {
+        const streetLine = [p.housenumber, p.street].filter(Boolean).join(' ').trim();
+        const street =
+          [p.name, streetLine && streetLine !== p.name ? streetLine : '']
+            .filter(Boolean)
+            .join(', ')
+            .trim() || streetLine;
+        const ward = normalizeVietnamAdminName(p.district || p.suburb || p.locality || '');
+        const province = normalizeVietnamAdminName(p.city || p.state || '');
+        const full = [street, ward, province].filter(Boolean).join(', ');
+        if (full) {
+          const poiLabel = extractSuggestedAddressLabel(p.name || '');
+          const resolved = {
+            placeId: `osm-photon:${p.osm_id || `${numLat.toFixed(7)},${numLng.toFixed(7)}`}`,
+            formattedAddress: full,
+            placeName: poiLabel,
+            suggestedLabel: poiLabel,
+            streetAddress: street,
+            ward,
+            province,
+            country: p.country || 'Vietnam',
+            latitude: Number(numLat.toFixed(7)),
+            longitude: Number(numLng.toFixed(7)),
+            provider: 'OSM',
+          };
+          reverseMemCache.set(cacheKey, resolved);
+          return resolved;
+        }
+      }
     }
   } catch (err) {
     if (err?.name === 'AbortError' || signal?.aborted) throw err;

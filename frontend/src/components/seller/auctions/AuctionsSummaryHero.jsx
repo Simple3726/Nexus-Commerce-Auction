@@ -50,7 +50,7 @@ export function AuctionsSummaryHero({
               className="gap-1.5 text-xs font-semibold shadow-xs"
             >
               <Icon name="gavel" className="size-3.5 text-white" aria-hidden="true" />
-              <span>+ Tạo phiên đấu giá</span>
+              <span>Tạo phiên đấu giá</span>
             </Button>
           </div>
         </div>
