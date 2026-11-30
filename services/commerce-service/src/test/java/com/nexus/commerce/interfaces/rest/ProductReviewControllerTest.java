@@ -159,4 +159,46 @@ class ProductReviewControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
     }
+
+    @Test
+    @DisplayName("SELLER tạo đánh giá cho sản phẩm đã mua từ người bán khác thành công")
+    void createReview_sellerSuccess() throws Exception {
+        UUID sellerBuyerId = UUID.randomUUID();
+        CreateReviewRequest request = new CreateReviewRequest(
+                UUID.randomUUID(), 5, "Sản phẩm chất lượng", List.of()
+        );
+
+        ProductReviewResponse response = ProductReviewResponse.builder()
+                .reviewId(UUID.randomUUID())
+                .rating(5)
+                .comment("Sản phẩm chất lượng")
+                .buyerId(sellerBuyerId)
+                .build();
+
+        when(reviewApplicationService.createReview(eq(sellerBuyerId), any(CreateReviewRequest.class)))
+                .thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/reviews")
+                        .with(jwt().jwt(builder -> builder.claim("sub", sellerBuyerId.toString()).claim("role", "SELLER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.rating").value(5));
+    }
+
+    @Test
+    @DisplayName("ADMIN gửi đánh giá sản phẩm bị từ chối 403")
+    void createReview_adminForbidden() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        CreateReviewRequest request = new CreateReviewRequest(
+                UUID.randomUUID(), 5, "Admin review", List.of()
+        );
+
+        mockMvc.perform(post("/api/v1/reviews")
+                        .with(jwt().jwt(builder -> builder.claim("sub", adminId.toString()).claim("role", "ADMIN")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+    }
 }

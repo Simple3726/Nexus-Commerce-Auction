@@ -49,6 +49,13 @@ public class ProductReviewApplicationService {
             throw new BusinessException(CommerceErrorCode.REVIEW_NOT_OWNER);
         }
 
+        if (orderItem.getSellerId() != null && buyerId.equals(orderItem.getSellerId())) {
+            throw new BusinessException(
+                    CommerceErrorCode.REVIEW_NOT_OWNER,
+                    "Người bán không được tự đánh giá sản phẩm của chính mình"
+            );
+        }
+
         if (order.getStatus() != OrderStatus.DELIVERED) {
             throw new BusinessException(CommerceErrorCode.REVIEW_ORDER_NOT_DELIVERED);
         }

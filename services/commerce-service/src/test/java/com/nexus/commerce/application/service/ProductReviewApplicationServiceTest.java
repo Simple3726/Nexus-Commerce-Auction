@@ -388,4 +388,35 @@ class ProductReviewApplicationServiceTest {
 
         verify(reviewRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("Chặn người bán tự đánh giá sản phẩm của chính mình")
+    void createReview_sellerSelfReviewForbidden() {
+        OrderItem orderItem = OrderItem.builder()
+                .orderItemId(orderItemId)
+                .orderId(orderId)
+                .productId(productId)
+                .skuId(skuId)
+                .sellerId(sellerId)
+                .productName("Sản phẩm tự bán")
+                .build();
+
+        Order order = Order.builder()
+                .orderId(orderId)
+                .userId(sellerId)
+                .status(OrderStatus.DELIVERED)
+                .build();
+
+        when(orderItemRepository.findById(orderItemId)).thenReturn(Optional.of(orderItem));
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+
+        CreateReviewRequest request = new CreateReviewRequest(orderItemId, 5, "Tự đánh giá", List.of());
+
+        assertThatThrownBy(() -> reviewService.createReview(sellerId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.REVIEW_NOT_OWNER);
+
+        verify(reviewRepository, never()).save(any());
+    }
 }
