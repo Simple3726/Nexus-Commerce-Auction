@@ -424,6 +424,127 @@ paths:
         '403':
           description: Yêu cầu quyền ADMIN
 
+  /api/v1/admin/auctions/{id}:
+    get:
+      summary: Xem hồ sơ phiên đấu giá
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Hồ sơ phiên đấu giá
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      auction: { $ref: '#/components/schemas/AdminAuctionResponse' }
+                      orderId: { type: string, nullable: true }
+        '400': { description: 'Tham số không hợp lệ' }
+        '401': { description: 'Chưa xác thực' }
+        '403': { description: 'Yêu cầu quyền ADMIN' }
+        '404': { description: 'Không tìm thấy phiên đấu giá' }
+
+  /api/v1/admin/auctions/{id}/bids:
+    get:
+      summary: Xem lượt trả giá theo trang
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        '200':
+          description: Lượt trả giá của phiên
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponseBidHistoryItem'
+        '400': { description: 'Tham số không hợp lệ' }
+        '401': { description: 'Chưa xác thực' }
+        '403': { description: 'Yêu cầu quyền ADMIN' }
+        '404': { description: 'Không tìm thấy phiên đấu giá' }
+
+  /api/v1/admin/auctions/{id}/deposits:
+    get:
+      summary: Xem các khoản ký quỹ của phiên
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Danh sách khoản ký quỹ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        bidderId: { type: string, format: uuid }
+                        amount: { type: number }
+                        status: { type: string, enum: [HELD, REFUNDED, FORFEITED, SETTLED] }
+                        walletTxId: { type: string, format: uuid, nullable: true }
+                        createdAt: { type: string, format: date-time }
+                        updatedAt: { type: string, format: date-time }
+        '400': { description: 'Tham số không hợp lệ' }
+        '401': { description: 'Chưa xác thực' }
+        '403': { description: 'Yêu cầu quyền ADMIN' }
+        '404': { description: 'Không tìm thấy phiên đấu giá' }
+
+  /api/v1/admin/auctions/{id}/timeline:
+    get:
+      summary: Xem nhật ký vòng đời của phiên
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: type, in: query, schema: { type: string }, description: Loại sự kiện chính xác }
+      responses:
+        '200':
+          description: Nhật ký theo trang
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string, format: uuid }
+                            type: { type: string }
+                            recordedAt: { type: string, format: date-time }
+                            actorId: { type: string, nullable: true }
+                            reason: { type: string, nullable: true }
+                            orderId: { type: string, nullable: true }
+                      page: { type: integer }
+                      size: { type: integer }
+                      total_elements: { type: integer }
+                      total_pages: { type: integer }
+                      has_next: { type: boolean }
+        '400': { description: 'Tham số không hợp lệ' }
+        '401': { description: 'Chưa xác thực' }
+        '403': { description: 'Yêu cầu quyền ADMIN' }
+        '404': { description: 'Không tìm thấy phiên đấu giá' }
+
   /api/v1/admin/auctions/{id}/force-cancel:
     post:
       summary: Admin cưỡng chế hủy phiên đấu giá vi phạm và tự động nhả tồn kho đã khóa

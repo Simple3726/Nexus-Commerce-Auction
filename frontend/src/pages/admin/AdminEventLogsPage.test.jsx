@@ -63,8 +63,8 @@ describe('AdminEventLogsPage Component', () => {
 
     expect(await screen.findByText('Đơn hàng #ORD-5501 đã được đặt thành công')).toBeInTheDocument()
     expect(screen.getByText('Mức giá đấu 12.000.000 VNĐ được ghi nhận')).toBeInTheDocument()
-    expect(screen.getByText('NGHIÊM TRỌNG')).toBeInTheDocument()
-    expect(screen.getByText('THÀNH CÔNG')).toBeInTheDocument()
+    expect(screen.getByText('Nghiêm trọng')).toBeInTheDocument()
+    expect(screen.getByText('Thành công')).toBeInTheDocument()
     const actions = await screen.findAllByText('ORDER_PLACED_EVENT')
     expect(actions.length).toBeGreaterThan(0)
   })
@@ -94,7 +94,7 @@ describe('AdminEventLogsPage Component', () => {
     render(<AdminEventLogsPage />)
     await screen.findByText('Đơn hàng #ORD-5501 đã được đặt thành công')
 
-    const actionButtons = screen.getAllByLabelText('Xem dữ liệu JSON')
+    const actionButtons = screen.getAllByLabelText('Xem chi tiết JSON')
     expect(actionButtons.length).toBeGreaterThan(0)
     fireEvent.click(actionButtons[0])
 

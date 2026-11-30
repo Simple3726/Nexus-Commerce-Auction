@@ -80,4 +80,18 @@ describe('AdminAuctionManagementPage integration', () => {
     expect(await screen.findByText('Rolex Submariner Vintage 1968')).toBeInTheDocument()
     expect(screen.queryByText('Leica M3 Classic')).not.toBeInTheDocument()
   })
+
+  it('opens the selected auction ledger and preserves the list filters', async () => {
+    window.history.replaceState({}, '', '/admin/auctions?status=ended')
+    const navigate = vi.fn()
+    window.nexusNavigate = navigate
+    try {
+      render(<AdminAuctionManagementPage />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Xem sổ cái quyết toán AUC-2026-02' }))
+      expect(navigate).toHaveBeenCalledWith('/admin/auctions/auc-2?tab=deposits&list=status%3Dended')
+      expect(window.location.search).toBe('?status=ended')
+    } finally {
+      delete window.nexusNavigate
+    }
+  })
 })

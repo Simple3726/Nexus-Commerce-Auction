@@ -40,11 +40,20 @@ export default function EventMetricsOverview({ metrics }) {
             </div>
 
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white shadow-xs border border-[#E5E5E0]">
-              <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-emerald-600">
-                verified
+              <span
+                aria-hidden="true"
+                className={`material-symbols-outlined text-[16px] ${
+                  indicators.streamHealth !== '100% Ổn định' ? 'text-amber-500' : 'text-emerald-600'
+                }`}
+              >
+                {indicators.streamHealth !== '100% Ổn định' ? 'warning' : 'verified'}
               </span>
               <span className="text-xs text-[#434343]">Trạng thái luồng:</span>
-              <span className="text-xs font-semibold text-emerald-700">
+              <span
+                className={`text-xs font-semibold ${
+                  indicators.streamHealth !== '100% Ổn định' ? 'text-amber-700' : 'text-emerald-700'
+                }`}
+              >
                 {indicators.streamHealth}
               </span>
             </div>
