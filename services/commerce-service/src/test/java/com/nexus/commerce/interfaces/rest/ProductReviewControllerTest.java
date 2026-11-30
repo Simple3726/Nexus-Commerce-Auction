@@ -179,9 +179,9 @@ class ProductReviewControllerTest {
                 .thenReturn(response);
 
         mockMvc.perform(post("/api/v1/reviews")
-                        .with(jwt().jwt(builder -> builder.claim("sub", sellerBuyerId.toString()).claim("role", "SELLER")))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                .with(jwt().jwt(builder -> builder.claim("sub", sellerBuyerId.toString()).claim("role", "SELLER")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.rating").value(5));
@@ -196,9 +196,9 @@ class ProductReviewControllerTest {
         );
 
         mockMvc.perform(post("/api/v1/reviews")
-                        .with(jwt().jwt(builder -> builder.claim("sub", adminId.toString()).claim("role", "ADMIN")))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                .with(jwt().jwt(builder -> builder.claim("sub", adminId.toString()).claim("role", "ADMIN")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isForbidden());
     }
 }

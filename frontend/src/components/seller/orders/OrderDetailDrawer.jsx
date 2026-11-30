@@ -12,6 +12,7 @@ import {
   updateSellerOrderStatus,
   ORDER_STATUS_LABELS_VI,
   GHN_STATUS_LABELS_VI,
+  formatShipmentEventTitle,
   getPaymentMethodMeta,
 } from '../../../api/orders';
 
@@ -691,7 +692,7 @@ export function OrderDetailDrawer({
                           <div key={idx} className="p-2 bg-[#FAF9F5] rounded border border-[#EBE8DF] text-[11px] flex items-start gap-2">
                             <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[#E46E2E] mt-1 shrink-0" />
                             <div className="flex-1">
-                              <div className="font-medium text-[#1A1A1A]">{evt.description || evt.externalStatus}</div>
+                              <div className="font-medium text-[#1A1A1A]">{formatShipmentEventTitle(evt)}</div>
                               {evt.location && <div className="text-[10px] text-[#52525B]">{evt.location}</div>}
                             </div>
                             <span className="text-[10px] text-[#52525B] tabular-nums shrink-0">

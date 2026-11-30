@@ -77,6 +77,24 @@ class ProductReviewTest {
     }
 
     @Test
+    @DisplayName("Ném lỗi khi chủ cửa hàng tự đánh giá sản phẩm của chính mình")
+    void create_selfReviewForbidden() {
+        UUID orderId = UUID.randomUUID();
+        UUID orderItemId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID skuId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> ProductReview.create(
+                orderId, orderItemId, productId, skuId, ownerId, ownerId,
+                5, "Tự đánh giá", List.of()
+        ))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.REVIEW_SELF_NOT_ALLOWED);
+    }
+
+    @Test
     @DisplayName("Người bán phản hồi đánh giá thành công")
     void replyBySeller_success() {
         UUID sellerId = UUID.randomUUID();

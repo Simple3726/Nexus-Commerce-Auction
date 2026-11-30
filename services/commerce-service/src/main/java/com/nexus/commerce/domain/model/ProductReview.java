@@ -68,6 +68,10 @@ public class ProductReview {
             throw new BusinessException(CommerceErrorCode.REVIEW_COMMENT_TOO_LONG);
         }
 
+        if (sellerId != null && sellerId.equals(buyerId)) {
+            throw new BusinessException(CommerceErrorCode.REVIEW_SELF_NOT_ALLOWED);
+        }
+
         return ProductReview.builder()
                 .reviewId(UUID.randomUUID())
                 .orderId(orderId)
