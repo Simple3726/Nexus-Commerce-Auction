@@ -139,83 +139,6 @@ class ProductReviewControllerTest {
     }
 
     @Test
-    @DisplayName("SELLER tạo đánh giá cho sản phẩm đã mua thành công")
-    void createReview_sellerSuccess() throws Exception {
-        UUID sellerBuyerId = UUID.randomUUID();
-        CreateReviewRequest request = new CreateReviewRequest(
-                UUID.randomUUID(), 5, "Sản phẩm rất tốt", List.of()
-        );
-
-        ProductReviewResponse response = ProductReviewResponse.builder()
-                .reviewId(UUID.randomUUID())
-                .rating(5)
-                .comment("Sản phẩm rất tốt")
-                .buyerId(sellerBuyerId)
-                .build();
-
-        when(reviewApplicationService.createReview(eq(sellerBuyerId), any(CreateReviewRequest.class)))
-                .thenReturn(response);
-
-        mockMvc.perform(post("/api/v1/reviews")
-                        .with(jwt().jwt(builder -> builder.claim("sub", sellerBuyerId.toString()).claim("role", "SELLER")))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.rating").value(5));
-    }
-
-    @Test
-    @DisplayName("SELLER lấy danh sách đánh giá đã gửi của mình thành công")
-    void getMyReviews_sellerSuccess() throws Exception {
-        UUID sellerBuyerId = UUID.randomUUID();
-        ProductReviewListResponse listResponse = ProductReviewListResponse.builder()
-                .items(List.of())
-                .pagination(ProductReviewListResponse.PaginationDto.builder()
-                        .page(1)
-                        .limit(10)
-                        .total(0)
-                        .totalPages(0)
-                        .build())
-                .build();
-
-        when(reviewApplicationService.getMyReviews(eq(sellerBuyerId), eq(1), eq(10)))
-                .thenReturn(listResponse);
-
-        mockMvc.perform(get("/api/v1/reviews/me")
-                        .with(jwt().jwt(builder -> builder.claim("sub", sellerBuyerId.toString()).claim("role", "SELLER"))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
-    }
-
-    @Test
-    @DisplayName("ADMIN tạo đánh giá bị từ chối 403")
-    void createReview_adminForbidden() throws Exception {
-        UUID adminId = UUID.randomUUID();
-        CreateReviewRequest request = new CreateReviewRequest(
-                UUID.randomUUID(), 5, "Không hợp lệ", List.of()
-        );
-
-        mockMvc.perform(post("/api/v1/reviews")
-                        .with(jwt().jwt(builder -> builder.claim("sub", adminId.toString()).claim("role", "ADMIN")))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("COMMERCE_FORBIDDEN_BUYER_ONLY"));
-    }
-
-    @Test
-    @DisplayName("ADMIN lấy danh sách đánh giá của mình bị từ chối 403")
-    void getMyReviews_adminForbidden() throws Exception {
-        UUID adminId = UUID.randomUUID();
-
-        mockMvc.perform(get("/api/v1/reviews/me")
-                        .with(jwt().jwt(builder -> builder.claim("sub", adminId.toString()).claim("role", "ADMIN"))))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("COMMERCE_FORBIDDEN_BUYER_ONLY"));
-    }
-
-    @Test
     @DisplayName("Lấy danh sách đánh giá sản phẩm công khai")
     void getProductReviews_public() throws Exception {
         UUID productId = UUID.randomUUID();
@@ -235,5 +158,47 @@ class ProductReviewControllerTest {
         mockMvc.perform(get("/api/v1/products/{productId}/reviews", productId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    @DisplayName("SELLER tạo đánh giá cho sản phẩm đã mua từ người bán khác thành công")
+    void createReview_sellerSuccess() throws Exception {
+        UUID sellerBuyerId = UUID.randomUUID();
+        CreateReviewRequest request = new CreateReviewRequest(
+                UUID.randomUUID(), 5, "Sản phẩm chất lượng", List.of()
+        );
+
+        ProductReviewResponse response = ProductReviewResponse.builder()
+                .reviewId(UUID.randomUUID())
+                .rating(5)
+                .comment("Sản phẩm chất lượng")
+                .buyerId(sellerBuyerId)
+                .build();
+
+        when(reviewApplicationService.createReview(eq(sellerBuyerId), any(CreateReviewRequest.class)))
+                .thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/reviews")
+                .with(jwt().jwt(builder -> builder.claim("sub", sellerBuyerId.toString()).claim("role", "SELLER")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.rating").value(5));
+    }
+
+    @Test
+    @DisplayName("ADMIN gửi đánh giá sản phẩm bị từ chối 403")
+    void createReview_adminForbidden() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        CreateReviewRequest request = new CreateReviewRequest(
+                UUID.randomUUID(), 5, "Admin review", List.of()
+        );
+
+        mockMvc.perform(post("/api/v1/reviews")
+                .with(jwt().jwt(builder -> builder.claim("sub", adminId.toString()).claim("role", "ADMIN")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
     }
 }

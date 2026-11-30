@@ -33,21 +33,21 @@ public class ProductReviewController {
 
     @PostMapping("/api/v1/reviews")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Submit product review", description = "Buyer submits a review for an order item of a delivered order")
+    @Operation(summary = "Submit product review", description = "Buyer or Seller (purchasing from another seller) submits a review for an order item of a delivered order")
     public ApiResponse<ProductReviewResponse> createReview(
             @Valid @RequestBody CreateReviewRequest request,
             @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
             @RequestHeader(value = "X-User-Role", required = false) String headerRole,
             Authentication auth
     ) {
-        requireBuyer(auth, headerRole);
+        requireBuyerOrSeller(auth, headerRole);
         UUID buyerId = resolveUserId(auth, headerUserId);
         ProductReviewResponse response = reviewApplicationService.createReview(buyerId, request);
         return ApiResponse.ok("Đánh giá sản phẩm thành công", response, traceId());
     }
 
     @GetMapping("/api/v1/reviews/me")
-    @Operation(summary = "Get my reviews", description = "Get list of reviews submitted by the current buyer")
+    @Operation(summary = "Get my reviews", description = "Get list of reviews submitted by the current user")
     public ApiResponse<ProductReviewListResponse> getMyReviews(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int limit,
@@ -55,7 +55,7 @@ public class ProductReviewController {
             @RequestHeader(value = "X-User-Role", required = false) String headerRole,
             Authentication auth
     ) {
-        requireBuyer(auth, headerRole);
+        requireBuyerOrSeller(auth, headerRole);
         UUID buyerId = resolveUserId(auth, headerUserId);
         ProductReviewListResponse response = reviewApplicationService.getMyReviews(buyerId, page, limit);
         return ApiResponse.ok(response, traceId());
@@ -115,7 +115,7 @@ public class ProductReviewController {
         return ApiResponse.ok("Phản hồi đánh giá thành công", response, traceId());
     }
 
-    private void requireBuyer(Authentication auth, String headerRole) {
+    private void requireBuyerOrSeller(Authentication auth, String headerRole) {
         if (auth != null && auth.getPrincipal() instanceof Jwt) {
             if (!CurrentUser.canBuy(auth)) {
                 throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY,

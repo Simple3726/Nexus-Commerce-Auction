@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { getProductReviews, getProductReviewSummary } from '../../../api/reviews'
+import { stripHtmlToPlainText } from '../../../utils/htmlDescription'
 import { isUuid } from '../../../utils/productSlug'
 import { Badge, Button } from '../../ui'
 
@@ -154,7 +155,7 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
               </h3>
 
               <p className="text-xs text-[#434343] mt-1 line-clamp-2">
-                {product.description || 'Chưa có mô tả chi tiết cho sản phẩm này.'}
+                {stripHtmlToPlainText(product.description) || 'Chưa có mô tả chi tiết cho sản phẩm này.'}
               </p>
 
               <div className="mt-3 flex items-baseline gap-2">
