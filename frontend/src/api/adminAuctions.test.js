@@ -7,11 +7,22 @@ import {
   cancelAdminAuction,
   isActiveAdminAuction,
   getAdminAuctionSummary,
+  reportAdminAuctionIncident,
 } from './adminAuctions'
 
 describe('Admin Auction APIs & Normalization (auction-service)', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('serializes auction incident reports as JSON for the HTTP client', async () => {
+    const report = { requestId: 'incident-request', type: 'SECURITY', priority: 'HIGH', subject: 'Review', description: 'Check bidding' }
+    const request = vi.spyOn(client, 'request').mockResolvedValue({ ticketNumber: 'INC-1' })
+    await expect(reportAdminAuctionIncident('auction-1', report)).resolves.toEqual({ ticketNumber: 'INC-1' })
+    expect(request).toHaveBeenCalledWith('/admin/tickets/auction-incidents/auction-1', {
+      method: 'POST',
+      body: JSON.stringify(report),
+    })
   })
 
   describe('normalizeAdminAuction', () => {

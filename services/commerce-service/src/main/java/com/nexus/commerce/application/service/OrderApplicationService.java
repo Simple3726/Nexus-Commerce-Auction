@@ -1367,6 +1367,15 @@ public class OrderApplicationService {
     }
 
     @Transactional(readOnly = true)
+    public AuctionOrderReference getAuctionOrderReference(UUID auctionId) {
+        return orderRepository.findByAuctionId(auctionId)
+                .map(order -> new AuctionOrderReference(order.getOrderId(), order.getOrderNumber(), order.getStatus()))
+                .orElseGet(() -> new AuctionOrderReference(null, null, null));
+    }
+
+    public record AuctionOrderReference(UUID id, String orderNumber, OrderStatus status) {}
+
+    @Transactional(readOnly = true)
     public List<OrderResponse> getAdminOrders(String status, int page, int limit) {
         OrderStatus orderStatus = parseStatus(status);
         if (orderRepository.supportsNativePagination()) {

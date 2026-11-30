@@ -58,6 +58,14 @@ public class AdminOrderController {
         return ApiResponse.ok(orders, traceId());
     }
 
+    @GetMapping("/by-auction/{auctionId}")
+    @Operation(summary = "Find the platform order linked to an auction")
+    public ApiResponse<OrderApplicationService.AuctionOrderReference> getAuctionOrder(
+            @PathVariable UUID auctionId, Authentication auth) {
+        requireAdmin(auth);
+        return ApiResponse.ok(orderApplicationService.getAuctionOrderReference(auctionId), traceId());
+    }
+
     @GetMapping("/{orderId}")
     @Operation(summary = "Get admin order detail", description = "Query detailed order information by UUID or orderNumber for admin")
     public ApiResponse<OrderResponse> getAdminOrderDetail(
@@ -88,7 +96,7 @@ public class AdminOrderController {
     private void requireAdmin(Authentication auth) {
         if (auth == null || !auth.isAuthenticated() || !CurrentUser.isAdmin(auth)) {
             throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
-                    "Admin role is required for platform order analytics");
+                    "Admin role is required");
         }
     }
 
