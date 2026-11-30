@@ -636,7 +636,10 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
         if (userIds.isEmpty()) {
             return Map.of();
         }
-        List<User> users = userRepository.findAllByIds(userIds);
+        List<User> users = new ArrayList<>();
+        for (UUID uid : userIds) {
+            userRepository.findById(uid).ifPresent(users::add);
+        }
         if (users == null || users.isEmpty()) {
             return Map.of();
         }

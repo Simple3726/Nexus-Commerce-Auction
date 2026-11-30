@@ -46,6 +46,7 @@ export default function AdminEventLogsPage() {
   const [rowsPerPage, setRowsPerPage] = useState(10)
   const [selectedLogForPayload, setSelectedLogForPayload] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now())
 
   const isMountedRef = useRef(true)
 
@@ -80,6 +81,7 @@ export default function AdminEventLogsPage() {
         })
         if (isMountedRef.current && Array.isArray(data)) {
           setLogs(data)
+          setLastSyncedAt(Date.now())
           const acts = Array.from(new Set(data.map((l) => l.action).filter(Boolean)))
           if (acts.length > 0) {
             setKnownActions((prev) => Array.from(new Set([...prev, ...acts])).sort())
@@ -119,6 +121,7 @@ export default function AdminEventLogsPage() {
       .then((data) => {
         if (isMountedRef.current && Array.isArray(data)) {
           setLogs(data)
+          setLastSyncedAt(Date.now())
           const acts = Array.from(new Set(data.map((l) => l.action).filter(Boolean)))
           if (acts.length > 0) {
             setKnownActions((prev) => Array.from(new Set([...prev, ...acts])).sort())
@@ -177,7 +180,7 @@ export default function AdminEventLogsPage() {
     const warnCount = logs.filter((l) => l.severity === 'WARN').length
 
     // Tính tốc độ ghi thực tế: đếm sự kiện trong 60 phút gần nhất
-    const oneHourAgo = Date.now() - 60 * 60 * 1000
+    const oneHourAgo = lastSyncedAt - 60 * 60 * 1000
     const recentCount = logs.filter((l) => {
       if (!l.timestamp) return false
       const t = new Date(l.timestamp).getTime()
@@ -248,7 +251,7 @@ export default function AdminEventLogsPage() {
         },
       },
     }
-  }, [logs, dateRangeFilter])
+  }, [logs, dateRangeFilter, lastSyncedAt])
 
   const filteredLogs = useMemo(() => {
     return logs.filter((item) => {
