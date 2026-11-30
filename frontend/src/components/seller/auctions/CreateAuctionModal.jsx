@@ -1332,7 +1332,7 @@ export function CreateAuctionModal({
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="font-semibold text-xs text-[#C2410C]">
-                            + Tạo sản phẩm &amp; Nhập kho ngay
+                            Tạo sản phẩm &amp; Nhập kho ngay
                           </div>
                           <div className="text-[11px] text-neutral-600">
                             Sản phẩm chưa có trong kho? Tạo nhanh vào Catalog &amp; nhập tồn kho = 1 để gắn SKU thật
