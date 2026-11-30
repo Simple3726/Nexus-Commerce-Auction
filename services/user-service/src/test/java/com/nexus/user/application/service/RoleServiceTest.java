@@ -15,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,13 +42,17 @@ class RoleServiceTest {
                 .permissions(List.of("PRODUCT.CREATE", "ROLE.MANAGE"))
                 .build();
 
-        when(roleRepository.findAllSortedByName()).thenReturn(List.of(role));
+        Role unassigned = Role.builder().name("AUDITOR").roleCode("AUDITOR").build();
+        when(roleRepository.findAllSortedByName()).thenReturn(List.of(role, unassigned));
+        when(roleRepository.countAssignedUsersByRoleCode()).thenReturn(Map.of("ADMIN", 3L));
 
         List<RoleResponse> res = roleService.getAllRoles();
 
-        assertEquals(1, res.size());
+        assertEquals(2, res.size());
         assertEquals("ADMIN", res.get(0).name());
         assertEquals(2, res.get(0).permissions().size());
+        assertEquals(3L, res.get(0).assignedUsersCount());
+        assertEquals(0L, res.get(1).assignedUsersCount());
     }
 
     @Test

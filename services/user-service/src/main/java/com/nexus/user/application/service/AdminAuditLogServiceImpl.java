@@ -636,20 +636,22 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
         if (userIds.isEmpty()) {
             return Map.of();
         }
-        List<User> users = new ArrayList<>();
-        for (UUID uid : userIds) {
-            userRepository.findById(uid).ifPresent(users::add);
-        }
-        if (users == null || users.isEmpty()) {
+        try {
+            List<User> users = userRepository.findAllByIds(userIds);
+            if (users == null || users.isEmpty()) {
+                return Map.of();
+            }
+            Map<UUID, User> result = new HashMap<>();
+            for (User user : users) {
+                if (user != null && user.getId() != null) {
+                    result.put(user.getId(), user);
+                }
+            }
+            return result;
+        } catch (Exception e) {
+            log.warn("Could not resolve users for audit logs: {}", e.getMessage());
             return Map.of();
         }
-        Map<UUID, User> result = new HashMap<>();
-        for (User user : users) {
-            if (user != null && user.getId() != null) {
-                result.put(user.getId(), user);
-            }
-        }
-        return result;
     }
 
     private String resolveActorNameForPersist(String actorId, String providedName, String actorRole) {

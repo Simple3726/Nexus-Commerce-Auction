@@ -289,9 +289,7 @@ export default function RoleTable({
                     <td className="py-4 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <span className="font-bold text-sm text-[#222222]">
-                          {typeof role.assignedUsersCount === 'number'
-                            ? role.assignedUsersCount.toLocaleString('vi-VN')
-                            : '—'}
+                          {role.assignedUsersCount?.toLocaleString('vi-VN') ?? '—'}
                         </span>
                         {typeof role.assignedUsersCount === 'number' && (
                           <span className="text-xs text-[#737373]">
