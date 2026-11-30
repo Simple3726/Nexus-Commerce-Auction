@@ -225,6 +225,120 @@ paths:
         "201":
           description: Support ticket created
 
+  /api/v1/admin/tickets/auction-incidents/{auctionId}:
+    get:
+      summary: Danh sách phiếu sự cố của phiên
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: auctionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Các phiếu liên kết với phiên
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        ticketNumber: { type: string }
+                        auctionId: { type: string, format: uuid }
+                        userId: { type: string, format: uuid }
+                        subject: { type: string }
+                        category: { type: string }
+                        status: { type: string }
+                        priority: { type: string }
+                        createdAt: { type: string, format: date-time }
+        '400': { description: 'ID phiên không hợp lệ' }
+        '401': { description: 'Chưa xác thực' }
+        '403': { description: 'Yêu cầu quyền ADMIN' }
+    post:
+      summary: Báo cáo sự cố đấu giá
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: auctionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, type, priority, subject, description]
+              properties:
+                requestId: { type: string, format: uuid }
+                type: { type: string, enum: [BIDDING, PAYMENT, SECURITY, OTHER] }
+                priority: { type: string, enum: [LOW, MEDIUM, HIGH, CRITICAL] }
+                subject: { type: string, minLength: 1, maxLength: 250 }
+                description: { type: string, minLength: 1, maxLength: 5000 }
+      responses:
+        '200':
+          description: Phiếu được tạo hoặc trả lại khi gửi lại cùng requestId
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      ticketNumber: { type: string }
+                      auctionId: { type: string, format: uuid }
+                      userId: { type: string, format: uuid }
+                      subject: { type: string }
+                      category: { type: string }
+                      status: { type: string }
+                      priority: { type: string }
+                      createdAt: { type: string, format: date-time }
+        '400': { description: 'Dữ liệu báo cáo không hợp lệ' }
+        '401': { description: 'Chưa xác thực' }
+        '403': { description: 'Yêu cầu quyền ADMIN' }
+        '404': { description: 'Không tìm thấy phiên đấu giá' }
+        '503': { description: 'Tạm thời chưa xác minh được phiên' }
+
+  /api/v1/admin/auction-wallet/{auctionId}:
+    get:
+      summary: Tra cứu giao dịch ví theo phiên đấu giá
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: auctionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Giao dịch ví dùng để đối soát ký quỹ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        userId: { type: string, format: uuid }
+                        referenceId: { type: string }
+                        holdReferenceId: { type: string, nullable: true }
+                        type: { type: string }
+                        amount: { type: number }
+                        holdBefore: { type: number, nullable: true }
+                        holdAfter: { type: number, nullable: true }
+                        status: { type: string }
+                        createdAt: { type: string, format: date-time }
+        '400': { description: 'ID phiên không hợp lệ' }
+        '401': { description: 'Chưa xác thực' }
+        '403': { description: 'Yêu cầu quyền ADMIN' }
+
   /api/v1/admin/audit-logs:
     get:
       summary: Query system audit logs and event trail for Admin console
@@ -679,6 +793,8 @@ paths:
                   data: { $ref: '#/components/schemas/AdminUserDetailResponse' }
 
 components:
+  securitySchemes:
+    BearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
     RegisterData:
       type: object

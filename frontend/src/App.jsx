@@ -81,6 +81,7 @@ const AdminOrderManagementPage = lazy(() => import('./pages/admin/AdminOrderMana
 const AdminTransactionPage = lazy(() => import('./pages/admin/Transaction'))
 const AdminCommercePage = lazy(() => import('./pages/admin/Commerce'))
 const AdminAuctionManagementPage = lazy(() => import('./pages/admin/AdminAuctionManagementPage'))
+const AdminAuctionDossierPage = lazy(() => import('./pages/admin/AdminAuctionDossierPage'))
 const AdminCategoryManagementPage = lazy(() => import('./pages/admin/AdminCategoryManagementPage'))
 const AdminPromotionManagementPage = lazy(() => import('./pages/admin/AdminPromotionManagementPage'))
 const AdminRoleManagementPage = lazy(() => import('./pages/admin/AdminRoleManagementPage'))
@@ -425,6 +426,10 @@ function App() {
     }
     if (currentPath === '/admin/auctions' || currentPath === '/admin/auction-management') {
       return { activeNav: 'auctions', element: <AdminAuctionManagementPage /> }
+    }
+    if (/^\/admin\/auctions\/[\da-f-]{36}$/i.test(currentPath)) {
+      const auctionId = currentPath.split('/').at(-1)
+      return { activeNav: 'auctions', element: <AdminAuctionDossierPage key={auctionId} auctionId={auctionId} search={routeSearch} /> }
     }
     if (currentPath === '/admin/categories' || currentPath === '/admin/category-management') {
       return { activeNav: 'categories', element: <AdminCategoryManagementPage /> }

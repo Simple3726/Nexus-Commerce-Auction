@@ -334,3 +334,29 @@ export async function cancelAdminAuction(id, reason = '') {
   })
 }
 
+export function fetchAdminAuctionDossier(id, { section = '', page, type, signal } = {}) {
+  const suffix = section ? `/${section}` : ''
+  return request(`/admin/auctions/${encodeURIComponent(id)}${suffix}`, {
+    params: { page, type }, signal, noCache: true,
+  })
+}
+
+export function fetchAdminAuctionWalletEntries(id, signal) {
+  return request(`/admin/auction-wallet/${encodeURIComponent(id)}`, { signal, noCache: true })
+}
+
+export function fetchAdminAuctionOrderReference(id, signal) {
+  return request(`/admin/orders/by-auction/${encodeURIComponent(id)}`, { signal, noCache: true })
+}
+
+export function fetchAdminAuctionIncidents(id, signal) {
+  return request(`/admin/tickets/auction-incidents/${encodeURIComponent(id)}`, { signal, noCache: true })
+}
+
+export function reportAdminAuctionIncident(id, payload) {
+  return request(`/admin/tickets/auction-incidents/${encodeURIComponent(id)}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+

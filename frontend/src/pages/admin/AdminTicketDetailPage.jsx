@@ -273,7 +273,8 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
 
   const handleViewLot = () => {
     if (window.nexusNavigate) {
-      window.nexusNavigate('/admin/auctions')
+      const path = ticket.auctionId ? `/admin/auctions/${encodeURIComponent(ticket.auctionId)}?tab=incidents` : '/admin/auctions'
+      window.nexusNavigate(path)
     } else {
       showToast(`Đang mở phiên đấu giá liên quan (${ticket.refCode || ticket.id})...`, 'info')
     }

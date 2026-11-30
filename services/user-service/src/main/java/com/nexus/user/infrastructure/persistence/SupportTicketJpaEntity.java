@@ -59,6 +59,9 @@ public class SupportTicketJpaEntity {
     @Column(name = "reference_code", length = 100)
     private String referenceCode;
 
+    @Column(name = "auction_id")
+    private UUID auctionId;
+
     @Column(name = "user_name", nullable = false, length = 100)
     private String userName;
 
