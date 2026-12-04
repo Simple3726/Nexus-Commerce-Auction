@@ -1,0 +1,214 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - production
+  pull_request:
+    branches:
+      - main
+      - dev
+      - production
+  workflow_dispatch:
+    inputs:
+      run_full_e2e:
+        description: 'Run full-system E2E workflow'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Detect Changed Paths
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      e2e_catalog: ${{ steps.filter.outputs.e2e_catalog }}
+      e2e_user_auth: ${{ steps.filter.outputs.e2e_user_auth }}
+      e2e_auction: ${{ steps.filter.outputs.e2e_auction }}
+      e2e_notification: ${{ steps.filter.outputs.e2e_notification }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'services/**'
+            frontend:
+              - 'frontend/**'
+            e2e_catalog:
+              - 'services/catalog-service/**'
+              - 'services/nexus-common/**'
+              - 'integration-test/catalog.sh'
+              - 'compose.yaml'
+              - 'script.sh'
+            e2e_user_auth:
+              - 'services/user-service/**'
+              - 'services/nexus-common/**'
+              - 'integration-test/user-auth.sh'
+              - 'compose.yaml'
+              - 'script.sh'
+            e2e_auction:
+              - 'services/auction-service/**'
+              - 'services/user-service/**'
+              - 'services/nexus-common/**'
+              - 'integration-test/auction-bidding.sh'
+              - 'compose.yaml'
+              - 'script.sh'
+            e2e_notification:
+              - 'services/notification-service/**'
+              - 'services/nexus-common/**'
+              - 'integration-test/notification.sh'
+              - 'compose.yaml'
+              - 'script.sh'
+
+  backend-test:
+    name: Backend Unit & Integration Tests (Java 21)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+          cache-dependency-path: 'services/pom.xml'
+
+      - name: Run Maven tests
+        working-directory: services
+        run: mvn --batch-mode --no-transfer-progress clean test
+
+  frontend-test:
+    name: Frontend Lint, Unit Tests & Build (Node 22)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Run unit tests
+        working-directory: frontend
+        run: npm run test
+
+      - name: Build production bundle
+        working-directory: frontend
+        run: npm run build
+
+  e2e-catalog:
+    name: E2E Workflow - Catalog
+    needs: changes
+    if: needs.changes.outputs.e2e_catalog == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Catalog E2E test
+        run: |
+          chmod +x script.sh integration-test/*.sh
+          ./script.sh test catalog
+
+  e2e-user-auth:
+    name: E2E Workflow - User Auth
+    needs: changes
+    if: needs.changes.outputs.e2e_user_auth == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run User Auth E2E test
+        run: |
+          chmod +x script.sh integration-test/*.sh
+          ./script.sh test user-auth
+
+  e2e-auction-bidding:
+    name: E2E Workflow - Auction Bidding
+    needs: changes
+    if: needs.changes.outputs.e2e_auction == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Auction Bidding E2E test
+        run: |
+          chmod +x script.sh integration-test/*.sh
+          ./script.sh test auction-bidding
+
+  e2e-notification:
+    name: E2E Workflow - Notification
+    needs: changes
+    if: needs.changes.outputs.e2e_notification == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Notification E2E test
+        run: |
+          chmod +x script.sh integration-test/*.sh
+          ./script.sh test notification
+
+  e2e-full-system:
+    name: E2E Workflow - Full System
+    if: github.event_name == 'workflow_dispatch' && inputs.run_full_e2e == true
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Full System E2E test
+        run: |
+          chmod +x script.sh integration-test/*.sh
+          ./script.sh test full-system
+
+  deploy-production:
+    name: Deploy Production (GitOps K3s)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Deploy via SSH GitOps (if configured)
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$SSH_PRIVATE_KEY" ]; then
+            echo "VPS_HOST or SSH_PRIVATE_KEY secret not configured; skipping remote deployment."
+            exit 0
+          fi
+          TARGET_USER="${VPS_USER:-azureuser}"
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          if printf '%s' "$SSH_PRIVATE_KEY" | grep -q "BEGIN"; then
+            printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+          else
+            printf '%s' "$SSH_PRIVATE_KEY" | tr -d '\r\n ' | base64 -d | tr -d '\r' > ~/.ssh/id_rsa
+          fi
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          git push --force "ssh://${TARGET_USER}@${VPS_HOST}/home/${TARGET_USER}/nexus-gitops.git" HEAD:refs/heads/production
+          ssh "${TARGET_USER}@${VPS_HOST}" "/home/${TARGET_USER}/deploy-production.sh"

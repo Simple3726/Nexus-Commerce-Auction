@@ -37,3 +37,11 @@ Thumbs.db
 *.zip
 conflicts_*.txt
 
+# Local reports & team assignment artifacts
+docs/Bao_Cao_*
+docs/Kich_Ban_Demo_*
+docs/bang-phan-cong*
+docs/work-assignment-summary*
+docs/coverage-reports/
+
+

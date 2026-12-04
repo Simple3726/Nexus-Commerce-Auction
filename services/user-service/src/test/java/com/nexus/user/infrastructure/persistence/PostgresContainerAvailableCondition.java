@@ -48,7 +48,7 @@ public class PostgresContainerAvailableCondition implements ExecutionCondition {
 
         // PRIORITY 3: Graceful skip on CI when Docker daemon is unavailable
         if (isCi && !dockerAvailable) {
-            String reason = "GitLab CI environment detected without Docker daemon. Skipping PostgreSQL integration tests.";
+            String reason = "CI environment detected without Docker daemon. Skipping PostgreSQL integration tests.";
             log.info("{}", reason);
             return ConditionEvaluationResult.disabled(reason);
         }
@@ -74,7 +74,7 @@ public class PostgresContainerAvailableCondition implements ExecutionCondition {
 
     public static boolean isCiEnvironment() {
         return "true".equalsIgnoreCase(System.getenv("CI"))
-                || System.getenv("GITLAB_CI") != null
+                || "true".equalsIgnoreCase(System.getenv("GITHUB_ACTIONS"))
                 || "true".equalsIgnoreCase(System.getProperty("ci"));
     }
 

@@ -150,14 +150,14 @@ src/main/java/com/nexus/<service>/
 
 ---
 
-## CI/CD & Hướng dẫn viết Unit Test (Merge Request)
+## CI/CD & Hướng dẫn viết Unit Test (Pull Request)
 
-Dự án áp dụng quy trình kiểm thử tự động qua **GitLab CI/CD** cho mỗi Merge Request (MR). Nhờ cấu hình monorepo `rules:changes`, runner chỉ kích hoạt test cho khu vực có thay đổi mã nguồn.
+Dự án áp dụng quy trình kiểm thử tự động qua **GitHub Actions** (`.github/workflows/ci.yml`) cho mỗi Pull Request (PR) và khi push vào nhánh chính. Nhờ bộ lọc đường dẫn (`dorny/paths-filter`), workflow chỉ kích hoạt test cho khu vực có thay đổi mã nguồn.
 
-### 1. Quy tắc chất lượng khi tạo Merge Request (MR)
-- **Tự chuẩn bị test**: Mỗi tính năng / bugfix mới trên MR phải đi kèm Unit Test tương ứng trong package `src/test/` (BE) hoặc file `.test.jsx` (FE).
-- **Quality Gate**: Pipeline CI phải **PASS** (xanh) trước khi MR được merge.
-- **Code Review**: Bật chính sách *Prevent approval by author* trong GitLab Project Settings để đảm bảo ít nhất 1 thành viên khác review và approve.
+### 1. Quy tắc chất lượng khi tạo Pull Request (PR)
+- **Tự chuẩn bị test**: Mỗi tính năng / bugfix mới trên PR phải đi kèm Unit Test tương ứng trong package `src/test/` (BE) hoặc file `.test.jsx` (FE).
+- **Quality Gate**: Pipeline GitHub Actions phải **PASS** (xanh) trước khi PR được merge.
+- **Branch Protection**: Khuyến nghị bật *Require status checks to pass before merging* trong GitHub Repository Settings.
 
 ---
 
@@ -259,5 +259,5 @@ npm run build          # Kiểm tra biên dịch / build bundle
 
 ## Liên kết
 
-- GitLab repo: https://git.fsoft-academy.edu.vn/hcm26_cpl_java_12_nhom1/nexus-ecommerce-auction
+- GitHub repo: https://github.com/Simple3726/Nexus-Commerce-Auction
 - API Contracts: `api-contracts/`

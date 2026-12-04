@@ -14,7 +14,7 @@ import java.util.TimeZone;
 /**
  * JUnit 5 ExecutionCondition to gracefully manage PostgreSQL integration tests across environments.
  *
- * Rules (approved by Leader Chiến):
+ * Rules:
  * 1. CI environment without Docker daemon: Gracefully SKIP the integration test before Spring Boot
  *    ApplicationContext or Flyway is initialized.
  * 2. Local environment with Docker daemon: ENABLE test using Testcontainers (Priority 1).
@@ -55,8 +55,7 @@ public class PostgresContainerAvailableCondition implements ExecutionCondition {
 
         // PRIORITY 3: Graceful skip on CI when Docker daemon is unavailable
         if (isCi && !dockerAvailable) {
-            String reason = "GitLab CI environment detected without Docker daemon. " +
-                    "Skipping PostgreSQL integration tests as approved by Leader Chiến.";
+            String reason = "CI environment detected without Docker daemon. Skipping PostgreSQL integration tests.";
             log.info("{}", reason);
             return ConditionEvaluationResult.disabled(reason);
         }
@@ -85,7 +84,7 @@ public class PostgresContainerAvailableCondition implements ExecutionCondition {
 
     public static boolean isCiEnvironment() {
         return "true".equalsIgnoreCase(System.getenv("CI"))
-                || System.getenv("GITLAB_CI") != null
+                || "true".equalsIgnoreCase(System.getenv("GITHUB_ACTIONS"))
                 || "true".equalsIgnoreCase(System.getProperty("ci"));
     }
 

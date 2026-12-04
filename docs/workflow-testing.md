@@ -1,7 +1,7 @@
 # Local Workflow Testing Framework
 
 > **Nexus E-Commerce Auction Platform**  
-> Hướng dẫn kiểm thử workflow cục bộ cho developer và quy trình CI/CD tự động trên GitLab.
+> Hướng dẫn kiểm thử workflow cục bộ cho developer và quy trình CI/CD tự động trên GitHub Actions.
 
 ---
 
@@ -12,7 +12,7 @@ Trong kiến trúc monorepo microservices (6 services: `user`, `catalog`, `aucti
 **Local Workflow Testing Framework** cho phép:
 - Developer chỉ cần khởi chạy **nhóm service cần thiết cho nghiệp vụ đang phát triển** + hạ tầng phụ thuộc.
 - Kiểm thử tích hợp thực tế (Real Services, Real Database schemas, Real Redis) không dùng mock giả tạo.
-- Dùng **cùng 1 CLI duy nhất** trên máy cá nhân (`script.ps1` / `script.sh`) và trên **GitLab CI/CD**.
+- Dùng **cùng 1 CLI duy nhất** trên máy cá nhân (`script.ps1` / `script.sh`) và trên **GitHub Actions**.
 - Tự động dọn dẹp môi trường (cleanup container) sau khi test xong.
 
 ---
@@ -78,15 +78,15 @@ chmod +x script.sh integration-test/*.sh
 
 ---
 
-## 4. Tích hợp GitLab CI/CD
+## 4. Tích hợp GitHub Actions CI/CD
 
-Framework được tích hợp trực tiếp vào [`.gitlab-ci.yml`](file:///.gitlab-ci.yml) tại stage `e2e-test`:
+Framework được tích hợp trực tiếp vào [`.github/workflows/ci.yml`](../.github/workflows/ci.yml):
 
-- **Tối ưu thời gian chạy (Selective Execution):** GitLab CI sử dụng rule `changes` để chỉ kích hoạt workflow liên quan đến mã nguồn thay đổi:
-  - Sửa `catalog-service` hoặc `nexus-common` -> Kích hoạt job `e2e:catalog`.
-  - Sửa `user-service` -> Kích hoạt job `e2e:user-auth`.
-  - Sửa `auction-service` hoặc `user-service` -> Kích hoạt job `e2e:auction-bidding`.
-- **Full System:** Job `e2e:full-system` được cấu hình kích hoạt trên nhánh chính (`main`/`default`) để kiểm tra toàn diện trước khi release.
+- **Tối ưu thời gian chạy (Selective Execution):** GitHub Actions sử dụng `dorny/paths-filter` để chỉ kích hoạt workflow liên quan đến mã nguồn thay đổi:
+  - Sửa `catalog-service` hoặc `nexus-common` -> Kích hoạt job `e2e-catalog`.
+  - Sửa `user-service` -> Kích hoạt job `e2e-user-auth`.
+  - Sửa `auction-service` hoặc `user-service` -> Kích hoạt job `e2e-auction-bidding`.
+- **Full System:** Job `e2e-full-system` có thể kích hoạt thủ công qua `workflow_dispatch` trên GitHub Actions để kiểm tra toàn diện trước khi release.
 
 ---
 
@@ -96,7 +96,7 @@ Khi team triển khai logic cho `commerce-service` hoặc `notification-service`
 
 1. **Bước 1: Viết script test kịch bản mới**
    Tạo file `integration-test/<ten-workflow>.sh` (ví dụ `integration-test/auction-commerce.sh`).
-2. **Bước 2: Khai báo Runner trong [`compose.yaml`](file:///compose.yaml)**
+2. **Bước 2: Khai báo Runner trong [`compose.yaml`](../compose.yaml)**
    ```yaml
    e2e-auction-commerce:
      image: curlimages/curl:8.12.1
@@ -104,7 +104,7 @@ Khi team triển khai logic cho `commerce-service` hoặc `notification-service`
      volumes: [./integration-test:/tests:ro]
      entrypoint: ["/bin/sh", "/tests/auction-commerce.sh"]
    ```
-3. **Bước 3: Đăng ký workflow vào `services_for` và `runner_for` trong [`script.sh`](file:///script.sh) & [`script.ps1`](file:///script.ps1).**
+3. **Bước 3: Đăng ký workflow vào `services_for` và `runner_for` trong [`script.sh`](../script.sh) & [`script.ps1`](../script.ps1).**
 
 ---
 

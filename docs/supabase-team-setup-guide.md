@@ -63,7 +63,7 @@ CREATE SCHEMA IF NOT EXISTS notification_svc;
    - **Host:** `aws-0-[REGION].pooler.supabase.com`
    - **Port:** `5432`
    - **Database:** `postgres`
-   - **Username:** `postgres.[PROJECT_REF]` (Ví dụ: `postgres.zxxapddrmwygyqthokzy`)
+   - **Username:** `postgres.[PROJECT_REF]` (Ví dụ: `postgres.your_project_ref`)
    - **Password:** Mật khẩu DB được cung cấp khi tạo project (Ví dụ: `your_password_here`)
 
 ---
@@ -81,7 +81,7 @@ Bạn chỉ cần tạo file `.env` ngay tại thư mục gốc repository (`nex
 DB_HOST=aws-0-ap-northeast-1.pooler.supabase.com
 DB_PORT=5432
 DB_NAME=postgres
-DB_USER=postgres.zxxapddrmwygyqthokzy
+DB_USER=postgres.your_project_ref
 DB_PASSWORD=your_password_here
 DB_SSLMODE=require
 ```

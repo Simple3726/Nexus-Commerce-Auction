@@ -1,7 +1,7 @@
 # Kế hoạch Triển khai Notification Service (Web Real-time + Email)
 
 > **Project Nexus – E-Commerce & Auction Platform**  
-> **Dựa trên:** SRS v1.0 (Mục 2.6, 2.7, 2.8, 3.2, 4, 5) & [ADR-0001 (Clean Architecture & Transactional Outbox)](file:///d:/1.%20FPT%20Document/Sem6/Project/nexus-ecommerce-auction/docs/adr/0001-clean-architecture-and-outbox.md)  
+> **Dựa trên:** SRS v1.0 (Mục 2.6, 2.7, 2.8, 3.2, 4, 5) & [ADR-0001 (Clean Architecture & Transactional Outbox)](./adr/0001-clean-architecture-and-outbox.md)  
 > **Trạng thái:** Đã phê duyệt (Approved - Aligned with Nexus System)  
 > **Phiên bản:** 2.0 (Đã đồng bộ với mã nguồn thực tế và schema cơ sở dữ liệu)
 
@@ -63,7 +63,7 @@
 ```
 
 ### ⚡ Quyết định Kiến trúc Cốt lõi (Architectural Decisions):
-1. **Không sử dụng RabbitMQ ngoài:** Tuân thủ [ADR-0001](file:///d:/1.%20FPT%20Document/Sem6/Project/nexus-ecommerce-auction/docs/adr/0001-clean-architecture-and-outbox.md), toàn bộ nền tảng dùng **Transactional Outbox + Inbox** với PostgreSQL. Tiết kiệm tài nguyên RAM khi chạy local dev và GitLab CI.
+1. **Không sử dụng RabbitMQ ngoài:** Tuân thủ [ADR-0001](./adr/0001-clean-architecture-and-outbox.md), toàn bộ nền tảng dùng **Transactional Outbox + Inbox** với PostgreSQL. Tiết kiệm tài nguyên RAM khi chạy local dev và GitHub Actions.
 2. **WebSocket tích hợp trực tiếp trong Service:** Không tách thêm microservice WebSocket Gateway mới để giữ vững quy chuẩn **cố định 6 microservices** (port `18081` - `18086`) của dự án. Scale ngang thông qua **Redis Pub/Sub**.
 3. **Phân tách Live Bid Feed vs Outbid Notification:**
    - **Live Bid Feed trong phòng đấu giá (Public Broadcast):** Thuộc trách nhiệm của `auction-service` (yêu cầu độ trễ cực thấp $\le 300\text{ms}$).
@@ -74,7 +74,7 @@
 
 ## 3. Data Model (Schema `notification_svc`)
 
-Tận dụng tối đa schema chuẩn [V1__init.sql](file:///d:/1.%20FPT%20Document/Sem6/Project/nexus-ecommerce-auction/services/notification-service/src/main/resources/db/migration/V1__init.sql) và bổ sung các bảng cần thiết qua migration `V2`.
+Tận dụng tối đa schema chuẩn [V1__init.sql](../services/notification-service/src/main/resources/db/migration/V1__init.sql) và bổ sung các bảng cần thiết qua migration `V2`.
 
 ### 3.1. Các bảng cốt lõi (Đã có sẵn trong V1)
 
@@ -269,7 +269,7 @@ Sprint 3: Kiểm thử Tự động, CI/CD & Hoàn thiện
 ┌────────────────────────────────────────────────────────────────────────┐
 │ - Viết Unit test đạt coverage >= 70% theo yêu cầu SRS.                 │
 │ - Tạo script kiểm thử tích hợp integration-test/notification.sh.       │
-│ - Đăng ký runner e2e-notification vào compose.yaml và GitLab CI/CD.    │
+│ - Đăng ký runner e2e-notification vào compose.yaml và GitHub Actions.  │
 │ - Kiểm tra kịch bản phục hồi lỗi (Fault Tolerance) khi Redis/DB ngắt.  │
 └────────────────────────────────────────────────────────────────────────┘
 ```
@@ -278,7 +278,7 @@ Sprint 3: Kiểm thử Tự động, CI/CD & Hoàn thiện
 
 ## 10. Chiến lược Kiểm thử Tự động & Tích hợp Hệ thống (Testing Framework)
 
-Tuân thủ trực tiếp khung kiểm thử [Local Workflow Testing Framework](file:///d:/1.%20FPT%20Document/Sem6/Project/nexus-ecommerce-auction/docs/workflow-testing.md) của dự án:
+Tuân thủ trực tiếp khung kiểm thử [Local Workflow Testing Framework](./workflow-testing.md) của dự án:
 
 1. **Unit Testing:**
    - Đạt độ bao phủ kiểm thử $\ge 70\%$ dòng mã (SRS requirement).
@@ -294,7 +294,7 @@ Tuân thủ trực tiếp khung kiểm thử [Local Workflow Testing Framework](
      ```powershell
      .\script.ps1 test notification
      ```
-   - Tích hợp vào `.gitlab-ci.yml` tại job `e2e:notification`.
+   - Tích hợp vào `.github/workflows/ci.yml` tại job `e2e-notification`.
 
 ---
 
