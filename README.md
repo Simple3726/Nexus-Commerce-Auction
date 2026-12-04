@@ -17,7 +17,7 @@
 ## Điểm nhấn Kiến trúc & Kỹ thuật (Engineering Highlights)
 
 * **Hexagonal / Clean Architecture (6 Microservices · 91 Controllers):** Mỗi service phân tách nghiêm ngặt 4 tầng `domain` (thuần Java, không phụ thuộc framework), `application`, `infrastructure`, và `web`. Dữ liệu cô lập hoàn toàn trên **6 PostgreSQL schemas riêng biệt** (115 bảng, quản lý qua 76 bản Flyway migrations).
-* **Transactional Outbox + Idempotent Inbox ([ADR-0001](./docs/adr/0001-clean-architecture-and-outbox.md)):** Đảm bảo *Eventual Consistency* và xử lý *At-least-once $\rightarrow$ Exactly-once* thông qua bảng `outbox_event` (ghi chung ACID transaction với nghiệp vụ) và `inbox_event(event_id)` chống trùng lặp, loại bỏ chi phí vận hành Message Broker ngoài.
+* **Transactional Outbox + Idempotent Inbox ([ADR-0001](./docs/adr/0001-clean-architecture-and-outbox.md)):** Đảm bảo *Eventual Consistency* và xử lý *At-least-once --> Exactly-once* thông qua bảng `outbox_event` (ghi chung ACID transaction với nghiệp vụ) và `inbox_event(event_id)` chống trùng lặp, loại bỏ chi phí vận hành Message Broker ngoài.
 * **Real-Time Live Auction Engine:**
   * Phát sóng giá thầu trực tiếp qua **STOMP WebSocket + Redis Pub/Sub** kết hợp **Redis Read-Cache** giảm tải DB.
   * **10% Mandatory Escrow Deposit:** Tự động phong tỏa tiền cọc trước khi đặt giá, hoàn cọc tức thì cho người thua và khấu trừ vào hóa đơn cho người thắng.
