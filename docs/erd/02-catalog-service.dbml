@@ -1,0 +1,305 @@
+// catalog-service (catalog_svc) — 22 tables from 19 Flyway migrations
+// Paste vào https://dbdiagram.io/d để xuất ảnh ERD
+
+Table categories {
+  id uuid [pk]
+  parent_id uuid
+  name varchar(150) [not null]
+  level int [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz
+  created_by uuid
+  updated_by uuid
+  scope varchar(10)
+  seller_id uuid
+  description text
+  domain_type varchar(30) [not null]
+}
+
+Table category_attributes {
+  id uuid [pk]
+  category_id uuid [not null]
+  code varchar(50) [not null]
+  name varchar(100) [not null]
+  scope varchar(20) [not null]
+  data_type varchar(20) [not null]
+  allowed_values jsonb
+  unit varchar(20)
+  is_required boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table products {
+  id uuid [pk]
+  category_id uuid [not null]
+  seller_id uuid [not null]
+  name varchar(255) [not null]
+  description text
+  condition varchar(20) [not null]
+  display_price numeric(19,2) [not null]
+  currency varchar(3) [not null]
+  is_auction_enabled boolean [not null]
+  status varchar(20) [not null]
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz
+  created_by uuid
+  updated_by uuid
+}
+
+Table product_images {
+  id uuid [pk]
+  product_id uuid [not null]
+  image_url text [not null]
+  is_primary boolean [not null]
+  sort_order int [not null]
+  created_at timestamptz [not null]
+}
+
+Table product_variants {
+  id uuid [pk]
+  product_id uuid [not null]
+  sku varchar(100) [not null]
+  variant_name varchar(255) [not null]
+  price numeric(19,2) [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz
+  stock_quantity int [not null]
+}
+
+Table product_attribute_values {
+  id uuid [pk]
+  product_id uuid [not null]
+  attribute_id uuid [not null]
+  value text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table variant_attribute_values {
+  id uuid [pk]
+  variant_id uuid [not null]
+  attribute_id uuid [not null]
+  value varchar(255) [not null]
+  created_at timestamptz [not null]
+}
+
+Table outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table inbox_event {
+  event_id uuid [pk]
+  event_type varchar(100) [not null]
+  source_service varchar(50) [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  status varchar(20) [not null]
+  retry_count int [not null]
+  last_error text
+  received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Table product_category_memberships {
+  product_id uuid [pk]
+  category_id uuid [pk]
+  created_at timestamptz [not null]
+  created_by uuid
+}
+
+Table category_legacy_scope_backlog {
+  category_id uuid [pk]
+  detected_at timestamptz [not null]
+}
+
+Table store_category_mapping_legacy_backlog {
+  store_category_id uuid [pk]
+  detected_at timestamptz [not null]
+}
+
+Table store_category_global_mappings {
+  store_category_id uuid [pk]
+  global_category_id uuid [not null]
+  status varchar(10) [not null]
+  requested_by uuid [not null]
+  requested_at timestamptz [not null]
+  request_reason text
+  reviewed_by uuid
+  reviewed_at timestamptz
+  review_reason text
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  current_request_id uuid
+}
+
+Table store_category_global_mapping_audit {
+  audit_id uuid [pk]
+  store_category_id uuid [not null]
+  global_category_id uuid [not null]
+  status varchar(10) [not null]
+  event_type varchar(10) [not null]
+  requested_by uuid [not null]
+  requested_at timestamptz [not null]
+  request_reason text
+  reviewed_by uuid
+  reviewed_at timestamptz
+  review_reason text
+  version bigint [not null]
+  changed_at timestamptz [not null]
+}
+
+Table product_hide_states {
+  product_id uuid [pk]
+  is_hidden boolean [not null]
+  hidden_by uuid
+  hidden_at timestamptz
+  hide_reason text
+  unhidden_by uuid
+  unhidden_at timestamptz
+  unhide_reason text
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table product_hide_audit {
+  audit_id uuid [pk]
+  product_id uuid [not null]
+  event_type varchar(10) [not null]
+  actor_id uuid [not null]
+  reason text [not null]
+  occurred_at timestamptz [not null]
+  state_version bigint [not null]
+}
+
+Table category_mapping_requests {
+  id uuid [pk]
+  store_category_id uuid [not null]
+  global_category_id uuid [not null]
+  status varchar(10) [not null]
+  requested_by uuid [not null]
+  requested_at timestamptz [not null]
+  request_reason text
+  reviewed_by uuid
+  reviewed_at timestamptz
+  review_reason text
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table job_applications {
+  id uuid [pk]
+  product_id uuid [not null]
+  applicant_id uuid [not null]
+  full_name varchar(150) [not null]
+  email varchar(150) [not null]
+  phone varchar(30) [not null]
+  cv_url text [not null]
+  cover_letter text
+  status varchar(30) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  cv_file_id uuid
+  cv_file_name varchar(150)
+}
+
+Table private_concierge_requests {
+  id uuid [pk]
+  inquiry_code varchar(32) [not null]
+  product_id uuid [not null]
+  requester_id uuid [not null]
+  contact_name varchar(150)
+  contact_phone varchar(30)
+  contact_email varchar(150)
+  preferred_contact_method varchar(40)
+  consultation_topic varchar(50)
+  appointment_window varchar(150)
+  nda_accepted boolean [not null]
+  message text
+  status varchar(30) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  budget_range varchar(100)
+}
+
+Table job_application_cv_files {
+  id uuid [pk]
+  applicant_id uuid [not null]
+  object_key varchar(500) [not null]
+  original_filename varchar(150) [not null]
+  content_type varchar(120) [not null]
+  file_size bigint [not null]
+  sha256_checksum varchar(64) [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table ai_assistant_sessions {
+  id uuid [pk]
+  user_id uuid [not null]
+  title varchar(200) [not null]
+  preview varchar(500)
+  messages_json text [not null]
+  requirement_state_json text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_interest_profiles {
+  user_id uuid [pk]
+  top_domain varchar(50)
+  top_domain_label varchar(150)
+  top_query_keyword varchar(150)
+  domain_scores_json text [not null]
+  keyword_counts_json text [not null]
+  preferred_brands_json text [not null]
+  last_max_price numeric(15,2)
+  policy_accepted boolean [not null]
+  policy_version varchar(20)
+  policy_accepted_at timestamptz
+  updated_at timestamptz [not null]
+}
+
+Ref: categories.parent_id > categories.id
+Ref: category_attributes.category_id > categories.id
+Ref: products.category_id > categories.id
+Ref: product_images.product_id > products.id
+Ref: product_variants.product_id > products.id
+Ref: product_attribute_values.attribute_id > category_attributes.id
+Ref: product_attribute_values.product_id > products.id
+Ref: variant_attribute_values.attribute_id > category_attributes.id
+Ref: variant_attribute_values.variant_id > product_variants.id
+Ref: product_category_memberships.category_id > categories.id
+Ref: product_category_memberships.product_id > products.id
+Ref: category_legacy_scope_backlog.category_id > categories.id
+Ref: store_category_mapping_legacy_backlog.store_category_id > categories.id
+Ref: store_category_global_mappings.current_request_id > category_mapping_requests.id
+Ref: store_category_global_mappings.global_category_id > categories.id
+Ref: store_category_global_mappings.store_category_id > categories.id
+Ref: store_category_global_mappings.store_category_id > category_mapping_requests.store_category_id
+Ref: product_hide_states.product_id > products.id
+Ref: product_hide_audit.product_id > products.id
+Ref: category_mapping_requests.global_category_id > categories.id
+Ref: category_mapping_requests.store_category_id > categories.id
+Ref: job_applications.cv_file_id > job_application_cv_files.id
+Ref: job_applications.product_id > products.id
+Ref: private_concierge_requests.product_id > products.id

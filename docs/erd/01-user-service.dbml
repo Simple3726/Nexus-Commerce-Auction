@@ -1,0 +1,579 @@
+// user-service (user_svc) — 29 tables from 21 Flyway migrations
+// Paste vào https://dbdiagram.io/d để xuất ảnh ERD
+
+Table users {
+  id uuid [pk]
+  full_name varchar(120) [not null]
+  email varchar(200) [not null]
+  phone varchar(20)
+  password_hash varchar(255) [not null]
+  role varchar(20) [not null]
+  reputation_score int [not null]
+  auctions_won int [not null]
+  total_tx int [not null]
+  gender varchar(10)
+  active boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  identification_number varchar(30)
+  address varchar(255)
+  dob date
+  status varchar(20) [not null]
+  deleted_at timestamptz
+  avatar_url text
+  bio text
+  alias varchar(60)
+}
+
+Table outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table roles {
+  id uuid [pk]
+  name varchar(50) [not null]
+  role_code varchar(50) [not null, unique]
+  description varchar(255)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table role_permissions {
+  id uuid [pk]
+  role_id uuid [not null]
+  permission varchar(100) [not null]
+}
+
+Table user_reviews {
+  id uuid [pk]
+  reviewer_id uuid [not null]
+  target_user_id uuid [not null]
+  transaction_id uuid [not null]
+  transaction_type varchar(50) [not null]
+  score int [not null]
+  comment text
+  created_at timestamptz [not null]
+}
+
+Table reputation_history {
+  id uuid [pk]
+  user_id uuid [not null]
+  adjusted_by uuid [not null]
+  delta_score int [not null]
+  previous_score int [not null]
+  new_score int [not null]
+  reason text [not null]
+  created_at timestamptz [not null]
+}
+
+Table user_social_accounts {
+  id uuid [pk]
+  user_id uuid [not null]
+  provider varchar(50) [not null]
+  provider_user_id varchar(255) [not null]
+  email varchar(200)
+  avatar_url varchar(500)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table support_ticket {
+  ticket_id uuid [pk]
+  ticket_number varchar(50) [not null, unique]
+  subject varchar(255) [not null]
+  category varchar(50) [not null]
+  priority varchar(20) [not null]
+  status varchar(20) [not null]
+  assigned_to varchar(100)
+  user_name varchar(100) [not null]
+  user_email varchar(150) [not null]
+  description text
+  attachments text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  user_id uuid
+  user_role varchar(30)
+  user_phone varchar(30)
+  reference_code varchar(100)
+  assignee_id uuid
+}
+
+Table user_addresses {
+  id uuid [pk]
+  user_id uuid [not null]
+  label varchar(80) [not null]
+  recipient_name varchar(100) [not null]
+  phone_number varchar(20) [not null]
+  province varchar(100) [not null]
+  ward varchar(100)
+  street_address varchar(255) [not null]
+  full_address varchar(500) [not null]
+  country varchar(80) [not null]
+  delivery_notes varchar(255)
+  latitude numeric(10,7)
+  longitude numeric(10,7)
+  provider_place_id varchar(255)
+  map_provider varchar(30)
+  is_default boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  address_type varchar(20) [not null]
+  province_code varchar(32)
+  ward_code varchar(32)
+  ghn_province_id bigint
+  ghn_ward_id bigint
+  ghn_mapping_status varchar(30) [not null]
+  admin_catalog_version varchar(40)
+  verified_street_address varchar(255)
+  address_detail varchar(255)
+  formatted_address varchar(500)
+  verification_status varchar(30) [not null]
+  verification_provider varchar(40)
+  location_precision varchar(40) [not null]
+  spatial_verification_status varchar(40) [not null]
+  verified_at timestamptz
+  verification_failure_reason varchar(64)
+  verification_metadata text
+}
+
+Table user_payment_methods {
+  id uuid [pk]
+  user_id uuid [not null]
+  payment_type varchar(30) [not null]
+  label varchar(80) [not null]
+  bank_code varchar(30) [not null]
+  bank_name varchar(150) [not null]
+  account_number varchar(50) [not null]
+  account_holder_name varchar(120) [not null]
+  branch_name varchar(150)
+  is_default boolean [not null]
+  is_verified boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table stores {
+  id uuid [pk]
+  seller_id uuid [not null, unique]
+  name varchar(120) [not null]
+  slug varchar(150) [not null, unique]
+  bio text
+  logo_url text
+  banner_url text
+  contact_email varchar(200)
+  contact_phone varchar(20)
+  pickup_address varchar(255) [not null]
+  pickup_ward varchar(100)
+  pickup_district varchar(100)
+  pickup_city varchar(100) [not null]
+  status varchar(20) [not null]
+  rating numeric(3,2) [not null]
+  total_sales int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  pickup_province_code varchar(32)
+  pickup_ward_code varchar(32)
+  ghn_province_id bigint
+  ghn_ward_id bigint
+  ghn_mapping_status varchar(30) [not null]
+  admin_catalog_version varchar(40)
+  verified_pickup_address varchar(255)
+  pickup_address_detail varchar(255)
+  pickup_formatted_address varchar(500)
+  pickup_latitude numeric(10,7)
+  pickup_longitude numeric(10,7)
+  pickup_provider_place_id varchar(255)
+  address_verification_status varchar(30) [not null]
+  address_verification_provider varchar(40)
+  pickup_location_precision varchar(40) [not null]
+  spatial_verification_status varchar(40) [not null]
+  address_verified_at timestamptz
+  address_verification_failure_reason varchar(64)
+}
+
+Table seller_registrations {
+  id uuid [pk]
+  user_id uuid [not null]
+  store_name varchar(120) [not null]
+  store_slug varchar(150) [not null]
+  store_bio text
+  store_logo_url text
+  store_banner_url text
+  contact_email varchar(200)
+  contact_phone varchar(20)
+  pickup_address varchar(255) [not null]
+  pickup_city varchar(100) [not null]
+  pickup_district varchar(100)
+  pickup_ward varchar(100)
+  identity_full_name varchar(120) [not null]
+  identity_number varchar(20) [not null]
+  identity_issue_date date
+  identity_issue_place varchar(150)
+  cccd_front_url text [not null]
+  cccd_back_url text [not null]
+  portrait_url text [not null]
+  business_type varchar(20) [not null]
+  tax_code varchar(30) [not null]
+  tax_registered_name varchar(200)
+  tax_registered_address text
+  business_license_url text
+  bank_code varchar(30) [not null]
+  bank_account_number varchar(50) [not null]
+  bank_account_holder varchar(120) [not null]
+  status varchar(30) [not null]
+  rejection_reason text
+  admin_note text
+  reviewed_by uuid
+  reviewed_at timestamptz
+  vietqr_verified_at timestamptz
+  vietqr_tax_matched boolean
+  vietqr_lookup_status varchar(30)
+  vietqr_business_name text
+  vietqr_business_address text
+  terms_accepted boolean [not null]
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  pickup_province_code varchar(32)
+  pickup_ward_code varchar(32)
+  ghn_province_id bigint
+  ghn_ward_id bigint
+  ghn_mapping_status varchar(30) [not null]
+  admin_catalog_version varchar(40)
+  verified_pickup_address varchar(255)
+  pickup_address_detail varchar(255)
+  pickup_formatted_address varchar(500)
+  pickup_latitude numeric(10,7)
+  pickup_longitude numeric(10,7)
+  pickup_provider_place_id varchar(255)
+  address_verification_status varchar(30) [not null]
+  address_verification_provider varchar(40)
+  pickup_location_precision varchar(40) [not null]
+  spatial_verification_status varchar(40) [not null]
+  address_verified_at timestamptz
+  address_verification_failure_reason varchar(64)
+}
+
+Table wallets {
+  id uuid [pk]
+  user_id uuid [not null]
+  store_id uuid
+  type varchar(20) [not null]
+  currency varchar(10) [not null]
+  balance numeric(19,2) [not null]
+  hold_balance numeric(19,2) [not null]
+  status varchar(20) [not null]
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table wallet_topup_payments {
+  id uuid [pk]
+  wallet_id uuid [not null]
+  user_id uuid [not null]
+  provider varchar(30) [not null]
+  txn_ref varchar(100) [not null, unique]
+  amount numeric(19,2) [not null]
+  currency varchar(10) [not null]
+  bank_code varchar(30)
+  payment_url text
+  vnp_transaction_no varchar(100)
+  vnp_response_code varchar(20)
+  status varchar(20) [not null]
+  paid_at timestamptz
+  expires_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table wallet_transactions {
+  id uuid [pk]
+  wallet_id uuid [not null]
+  reference_id varchar(100) [not null]
+  reference_type varchar(50) [not null]
+  amount numeric(19,2) [not null]
+  balance_before numeric(19,2) [not null]
+  balance_after numeric(19,2) [not null]
+  direction varchar(10) [not null]
+  status varchar(20) [not null]
+  description text
+  created_at timestamptz [not null]
+  hold_balance_before numeric(19,2)
+  hold_balance_after numeric(19,2)
+  available_balance_after numeric(19,2)
+  hold_reference_id varchar(100)
+}
+
+Table payout_requests {
+  id uuid [pk]
+  wallet_id uuid [not null]
+  user_id uuid [not null]
+  wallet_type varchar(20) [not null]
+  amount numeric(19,2) [not null]
+  fee numeric(19,2) [not null]
+  net_amount numeric(19,2) [not null]
+  bank_code varchar(30) [not null]
+  bank_account_number varchar(50) [not null]
+  bank_account_holder varchar(120) [not null]
+  status varchar(30) [not null]
+  provider_payout_ref varchar(100)
+  note text
+  rejection_reason text
+  processed_by uuid
+  processed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table store_registrations {
+  id uuid [pk]
+  user_id uuid [not null]
+  store_name varchar(120) [not null]
+  phone varchar(20) [not null]
+  email varchar(200) [not null]
+  business_type varchar(30) [not null]
+  identification_number varchar(50) [not null]
+  pickup_address varchar(255) [not null]
+  city varchar(100) [not null]
+  ward varchar(100)
+  description text
+  status varchar(30) [not null]
+  rejection_reason text
+  reviewed_by uuid
+  reviewed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  bank_name varchar(100)
+  bank_account_number varchar(50)
+  bank_account_holder varchar(150)
+  cccd_front_url text
+  cccd_back_url text
+  tax_document_url text
+  pickup_province_code varchar(32)
+  pickup_ward_code varchar(32)
+  ghn_province_id bigint
+  ghn_ward_id bigint
+  ghn_mapping_status varchar(30) [not null]
+  admin_catalog_version varchar(40)
+  verified_pickup_address varchar(255)
+  pickup_address_detail varchar(255)
+  pickup_formatted_address varchar(500)
+  pickup_latitude numeric(10,7)
+  pickup_longitude numeric(10,7)
+  pickup_provider_place_id varchar(255)
+  address_verification_status varchar(30) [not null]
+  address_verification_provider varchar(40)
+  pickup_location_precision varchar(40) [not null]
+  spatial_verification_status varchar(40) [not null]
+  address_verified_at timestamptz
+  address_verification_failure_reason varchar(64)
+}
+
+Table admin_audit_logs {
+  id uuid [pk]
+  action varchar(100) [not null]
+  service varchar(60) [not null]
+  category varchar(40) [not null]
+  actor_id varchar(100)
+  actor_name varchar(150) [not null]
+  actor_role varchar(60) [not null]
+  ip_address varchar(60) [not null]
+  location varchar(100) [not null]
+  target_type varchar(60)
+  target_id varchar(100)
+  payload text [not null]
+  sha256_hash varchar(128) [not null]
+  created_at timestamptz [not null]
+}
+
+Table user_compliance_logs {
+  id uuid [pk]
+  user_id uuid [not null]
+  incident varchar(255) [not null]
+  classification varchar(100) [not null]
+  outcome varchar(60) [not null]
+  auditor varchar(100) [not null]
+  icon varchar(50) [not null]
+  is_primary boolean [not null]
+  reference_id varchar(100)
+  created_at timestamptz [not null]
+}
+
+Table user_activity_logs {
+  id uuid [pk]
+  user_id uuid [not null]
+  action varchar(255) [not null]
+  sub_text varchar(255)
+  telemetry varchar(150) [not null]
+  environment varchar(150) [not null]
+  icon varchar(50) [not null]
+  icon_primary boolean [not null]
+  created_at timestamptz [not null]
+}
+
+Table support_ticket_messages {
+  message_id uuid [pk]
+  ticket_id uuid [not null]
+  sender_id uuid
+  sender_name varchar(100) [not null]
+  sender_role varchar(40) [not null]
+  mode varchar(30) [not null]
+  message text [not null]
+  attachments text
+  created_at timestamptz [not null]
+}
+
+Table user_permissions {
+  id uuid [pk]
+  user_id uuid [not null]
+  permission_code varchar(64) [not null]
+  status varchar(20) [not null]
+  grant_source varchar(30) [not null]
+  granted_by uuid [not null]
+  granted_at timestamptz [not null]
+  grant_reason varchar(255)
+  revoked_by uuid
+  revoked_at timestamptz
+  revoke_reason varchar(255)
+  version bigint [not null]
+}
+
+Table address_verification_audit_log {
+  id uuid [pk]
+  target_type varchar(40) [not null]
+  target_id uuid
+  user_id uuid
+  rollout_mode varchar(20) [not null]
+  action_type varchar(30) [not null]
+  verification_status varchar(30) [not null]
+  failure_reason varchar(64)
+  provider varchar(40)
+  location_precision varchar(40)
+  spatial_verification_status varchar(40)
+  province_code varchar(32)
+  ward_code varchar(32)
+  blocked boolean [not null]
+  created_at timestamptz [not null]
+}
+
+Table admin_catalog_releases {
+  version varchar(40) [pk]
+  effective_from date [not null]
+  is_active boolean [not null]
+  source_name varchar(200) [not null]
+  legal_basis varchar(500)
+  checksum varchar(128) [not null]
+  province_count integer [not null]
+  ward_count integer [not null]
+  spatial_boundary_available boolean [not null]
+  note text
+  created_at timestamptz [not null]
+}
+
+Table admin_provinces {
+  id bigserial [pk]
+  release_version varchar(40) [not null]
+  nexus_code varchar(32) [not null]
+  official_code varchar(16) [not null]
+  name varchar(150) [not null]
+  short_name varchar(120) [not null]
+  division_type varchar(40) [not null]
+  codename varchar(150) [not null]
+  aliases_json jsonb [not null]
+  created_at timestamptz [not null]
+}
+
+Table admin_wards {
+  id bigserial [pk]
+  release_version varchar(40) [not null]
+  province_id bigint [not null]
+  province_nexus_code varchar(32) [not null]
+  nexus_code varchar(32) [not null]
+  official_code varchar(16) [not null]
+  name varchar(150) [not null]
+  short_name varchar(120) [not null]
+  division_type varchar(40) [not null]
+  codename varchar(150) [not null]
+  aliases_json jsonb [not null]
+  created_at timestamptz [not null]
+}
+
+Table admin_carrier_mappings {
+  id bigserial [pk]
+  release_version varchar(40) [not null]
+  carrier_code varchar(30) [not null]
+  division_type varchar(20) [not null]
+  nexus_code varchar(32) [not null]
+  carrier_unit_id bigint
+  carrier_unit_name varchar(150)
+  mapping_status varchar(30) [not null]
+  updated_at timestamptz [not null]
+}
+
+Table admin_division_mergers {
+  id bigserial [pk]
+  release_version varchar(40) [not null]
+  division_type varchar(20) [not null]
+  old_nexus_code varchar(32) [not null]
+  old_official_code varchar(16)
+  old_name varchar(150) [not null]
+  new_nexus_code varchar(32) [not null]
+  new_official_code varchar(16)
+  new_name varchar(150) [not null]
+  legal_basis varchar(120) [not null]
+  effective_from date [not null]
+  notes varchar(255)
+}
+
+Table consumed_address_tokens {
+  jti varchar(64) [pk]
+  user_id uuid [not null]
+  purpose varchar(40) [not null]
+  expires_at timestamptz [not null]
+  consumed_at timestamptz [not null]
+}
+
+Ref: role_permissions.role_id > roles.id
+Ref: user_reviews.reviewer_id > users.id
+Ref: user_reviews.target_user_id > users.id
+Ref: reputation_history.adjusted_by > users.id
+Ref: reputation_history.user_id > users.id
+Ref: user_social_accounts.user_id > users.id
+Ref: user_addresses.user_id > users.id
+Ref: user_payment_methods.user_id > users.id
+Ref: stores.seller_id > users.id
+Ref: seller_registrations.reviewed_by > users.id
+Ref: seller_registrations.user_id > users.id
+Ref: wallets.store_id > stores.id
+Ref: wallets.user_id > users.id
+Ref: wallet_topup_payments.user_id > users.id
+Ref: wallet_topup_payments.wallet_id > wallets.id
+Ref: wallet_transactions.wallet_id > wallets.id
+Ref: payout_requests.processed_by > users.id
+Ref: payout_requests.user_id > users.id
+Ref: payout_requests.wallet_id > wallets.id
+Ref: store_registrations.reviewed_by > users.id
+Ref: store_registrations.user_id > users.id
+Ref: support_ticket_messages.ticket_id > support_ticket.ticket_id
+Ref: user_permissions.granted_by > users.id
+Ref: user_permissions.revoked_by > users.id
+Ref: user_permissions.user_id > users.id
+Ref: admin_provinces.release_version > admin_catalog_releases.version
+Ref: admin_wards.province_id > admin_provinces.id
+Ref: admin_wards.province_nexus_code > admin_provinces.nexus_code
+Ref: admin_wards.release_version > admin_catalog_releases.version
+Ref: admin_wards.release_version > admin_provinces.release_version
+Ref: admin_carrier_mappings.release_version > admin_catalog_releases.version
+Ref: admin_division_mergers.new_nexus_code > admin_provinces.nexus_code
+Ref: admin_division_mergers.release_version > admin_catalog_releases.version
+Ref: admin_division_mergers.release_version > admin_provinces.release_version

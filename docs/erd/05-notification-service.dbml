@@ -1,0 +1,241 @@
+// notification-service (notification_svc) — 16 tables from 7 Flyway migrations
+// Paste vào https://dbdiagram.io/d để xuất ảnh ERD
+
+Table device_token {
+  id uuid [pk]
+  user_id uuid [not null]
+  token text [not null]
+  platform varchar(20) [not null]
+  is_active boolean [not null]
+  last_used_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table notification_preference {
+  id uuid [pk]
+  user_id uuid [not null]
+  notification_type varchar(50) [not null]
+  email_enabled boolean [not null]
+  push_enabled boolean [not null]
+  in_app_enabled boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table notification {
+  id uuid [pk]
+  user_id uuid [not null]
+  type varchar(50) [not null]
+  title varchar(255) [not null]
+  content text
+  source_event_id uuid
+  is_mandatory boolean [not null]
+  is_read boolean [not null]
+  created_at timestamptz [not null]
+  read_at timestamptz
+  audience varchar(20) [not null]
+}
+
+Table notification_channel {
+  id uuid [pk]
+  notification_id uuid [not null]
+  device_token_id uuid
+  channel varchar(10) [not null]
+  recipient varchar(255) [not null]
+  status varchar(20) [not null]
+  sent_at timestamptz
+  failed_at timestamptz
+  error_message text
+  retry_count int [not null]
+  next_retry_at timestamptz
+  is_retryable boolean [not null]
+  retry_limit int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  template_name varchar(100)
+  template_vars text
+  rendered_subject varchar(255)
+}
+
+Table notification_delivery_attempt {
+  id uuid [pk]
+  notification_channel_id uuid [not null]
+  attempt_no int [not null]
+  status varchar(20) [not null]
+  started_at timestamptz [not null]
+  finished_at timestamptz
+  error_code varchar(50)
+  error_message text
+  provider_message_id varchar(150)
+}
+
+Table event_log {
+  id uuid [pk]
+  event_id uuid [not null]
+  event_type varchar(100) [not null]
+  source varchar(50)
+  trace_id varchar(64)
+  action varchar(50)
+  message text
+  operator_id uuid
+  operator varchar(100)
+  occurred_at timestamptz [not null]
+  payload jsonb
+  notification_id uuid
+}
+
+Table outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table inbox_event {
+  event_id uuid [pk]
+  event_type varchar(100) [not null]
+  source_service varchar(50) [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  status varchar(20) [not null]
+  retry_count int [not null]
+  last_error text
+  received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Table notification_template {
+  id uuid [pk]
+  type varchar(50) [not null]
+  channel varchar(10) [not null]
+  locale varchar(10) [not null]
+  subject varchar(255)
+  body_format text [not null]
+  version int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_contact {
+  user_id uuid [pk]
+  email varchar(255) [not null]
+  full_name varchar(150)
+  locale varchar(10) [not null]
+  email_status varchar(20) [not null]
+  updated_at timestamptz [not null]
+}
+
+Table chat_conversations {
+  conversation_id uuid [pk]
+  channel_type varchar(20) [not null]
+  status varchar(20) [not null]
+  buyer_id uuid [not null]
+  seller_id uuid [not null]
+  dispute_id uuid
+  dispute_code varchar(50)
+  order_id uuid
+  complaint_item_title varchar(255)
+  complaint_reason varchar(255)
+  complaint_status varchar(30)
+  last_message_id uuid
+  last_message_preview varchar(300)
+  last_message_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  last_message_seq bigint [not null]
+}
+
+Table chat_conversation_participants {
+  id uuid [pk]
+  conversation_id uuid [not null]
+  user_id uuid [not null]
+  participant_role varchar(20) [not null]
+  display_name varchar(150) [not null]
+  avatar_url text
+  joined_at timestamptz [not null]
+  last_read_at timestamptz
+  last_read_message_id uuid
+  unread_count int [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table chat_messages {
+  message_id uuid [pk]
+  conversation_id uuid [not null]
+  sender_id uuid [not null]
+  sender_role varchar(20) [not null]
+  message_type varchar(20) [not null]
+  content text
+  client_message_id varchar(100) [not null]
+  attached_item_type varchar(20)
+  attached_item_id uuid
+  attached_variant_id uuid
+  attached_item_snapshot jsonb
+  is_deleted boolean [not null]
+  created_at timestamptz [not null]
+  seq bigint [not null]
+}
+
+Table chat_message_attachments {
+  attachment_id uuid [pk]
+  message_id uuid [not null]
+  conversation_id uuid [not null]
+  media_id varchar(150)
+  file_name varchar(255) [not null]
+  file_url text [not null]
+  content_type varchar(100) [not null]
+  file_size_bytes bigint [not null]
+  sort_order int [not null]
+  created_at timestamptz [not null]
+}
+
+Table chat_conversation_items {
+  id uuid [pk]
+  conversation_id uuid [not null]
+  item_type varchar(20) [not null]
+  item_id uuid [not null]
+  variant_id uuid
+  normalized_variant_id uuid [not null]
+  item_title varchar(255) [not null]
+  item_snapshot jsonb [not null]
+  first_shared_at timestamptz [not null]
+  last_shared_at timestamptz [not null]
+  first_shared_by uuid [not null]
+  last_shared_by uuid [not null]
+  share_count int [not null]
+}
+
+Table chat_outbox_events {
+  event_id uuid [pk]
+  conversation_id uuid [not null]
+  message_id uuid
+  event_type varchar(40) [not null]
+  payload jsonb [not null]
+  status varchar(20) [not null]
+  claim_owner varchar(150)
+  lease_until timestamptz
+  retry_count int [not null]
+  next_retry_at timestamptz [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Ref: notification_channel.device_token_id > device_token.id
+Ref: notification_channel.notification_id > notification.id
+Ref: notification_delivery_attempt.notification_channel_id > notification_channel.id
+Ref: event_log.notification_id > notification.id
+Ref: chat_conversation_participants.conversation_id > chat_conversations.conversation_id
+Ref: chat_messages.conversation_id > chat_conversations.conversation_id
+Ref: chat_message_attachments.conversation_id > chat_conversations.conversation_id
+Ref: chat_message_attachments.message_id > chat_messages.message_id
+Ref: chat_conversation_items.conversation_id > chat_conversations.conversation_id

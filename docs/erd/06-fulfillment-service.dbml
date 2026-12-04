@@ -1,0 +1,191 @@
+// fulfillment-service (fulfillment_svc) — 13 tables from 6 Flyway migrations
+// Paste vào https://dbdiagram.io/d để xuất ảnh ERD
+
+Table warehouse {
+  warehouse_id uuid [pk]
+  warehouse_code varchar(50) [not null]
+  warehouse_name varchar(150) [not null]
+  address text
+  province varchar(100)
+  district varchar(100)
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table inventory {
+  inventory_id uuid [pk]
+  sku_id uuid [not null]
+  warehouse_id uuid [not null]
+  quantity_on_hand int [not null]
+  quantity_reserved int [not null]
+  quantity_unavailable int [not null]
+  quantity_available int
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  low_stock_threshold int [not null]
+  seller_id uuid
+}
+
+Table inventory_reservation {
+  reservation_id uuid [pk]
+  sku_id uuid [not null]
+  warehouse_id uuid [not null]
+  quantity int [not null]
+  reference_type varchar(30) [not null]
+  reference_id uuid [not null]
+  idempotency_key varchar(100) [not null]
+  status varchar(20) [not null]
+  expires_at timestamptz
+  released_at timestamptz
+  committed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table stock_movement {
+  movement_id uuid [pk]
+  sku_id uuid [not null]
+  warehouse_id uuid [not null]
+  movement_type varchar(30) [not null]
+  quantity int [not null]
+  quantity_before int [not null]
+  quantity_after int [not null]
+  reference_type varchar(30)
+  reference_id uuid
+  idempotency_key varchar(100) [not null]
+  created_by_user_id uuid
+  note text
+  created_at timestamptz [not null]
+  seller_id uuid
+  reason varchar(255)
+  actor_name varchar(150)
+}
+
+Table stock_allocation {
+  allocation_id uuid [pk]
+  reservation_id uuid [not null]
+  order_id uuid [not null]
+  sku_id uuid [not null]
+  warehouse_id uuid [not null]
+  quantity int [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  released_at timestamptz
+}
+
+Table carrier {
+  carrier_id uuid [pk]
+  carrier_code varchar(50) [not null]
+  carrier_name varchar(150) [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table carrier_service {
+  carrier_service_id uuid [pk]
+  carrier_id uuid [not null]
+  service_code varchar(50) [not null]
+  service_name varchar(150) [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table shipment {
+  shipment_id uuid [pk]
+  order_id uuid [not null]
+  warehouse_id uuid [not null]
+  carrier_id uuid [not null]
+  carrier_service_id uuid [not null]
+  shipment_code varchar(50) [not null]
+  tracking_number varchar(100)
+  shipment_status varchar(30) [not null]
+  shipping_fee numeric(19,2)
+  receiver_name varchar(150) [not null]
+  receiver_phone varchar(20)
+  shipping_address text [not null]
+  estimated_delivery_at timestamptz
+  shipped_at timestamptz
+  delivered_at timestamptz
+  idempotency_key varchar(100) [not null]
+  version int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table shipment_item {
+  shipment_item_id uuid [pk]
+  shipment_id uuid [not null]
+  sku_id uuid [not null]
+  quantity int [not null]
+  weight_grams numeric(12,2)
+  length_cm numeric(10,2)
+  width_cm numeric(10,2)
+  height_cm numeric(10,2)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table shipment_tracking {
+  tracking_id uuid [pk]
+  shipment_id uuid [not null]
+  external_event_id varchar(100) [not null]
+  external_status varchar(50) [not null]
+  internal_status varchar(30) [not null]
+  location varchar(255)
+  description text
+  occurred_at timestamptz [not null]
+  created_at timestamptz [not null]
+}
+
+Table carrier_performance {
+  performance_id uuid [pk]
+  carrier_id uuid [not null]
+  shipment_id uuid [not null]
+  delivery_success boolean [not null]
+  delivery_time_minutes int
+  created_at timestamptz [not null]
+}
+
+Table outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table inbox_event {
+  event_id uuid [pk]
+  event_type varchar(100) [not null]
+  source_service varchar(50) [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  status varchar(20) [not null]
+  retry_count int [not null]
+  last_error text
+  received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Ref: inventory.warehouse_id > warehouse.warehouse_id
+Ref: inventory_reservation.warehouse_id > warehouse.warehouse_id
+Ref: stock_movement.warehouse_id > warehouse.warehouse_id
+Ref: stock_allocation.reservation_id > inventory_reservation.reservation_id
+Ref: stock_allocation.warehouse_id > warehouse.warehouse_id
+Ref: carrier_service.carrier_id > carrier.carrier_id
+Ref: shipment.carrier_id > carrier.carrier_id
+Ref: shipment.carrier_service_id > carrier_service.carrier_service_id
+Ref: shipment.warehouse_id > warehouse.warehouse_id
+Ref: shipment_item.shipment_id > shipment.shipment_id
+Ref: shipment_tracking.shipment_id > shipment.shipment_id
+Ref: carrier_performance.carrier_id > carrier.carrier_id
+Ref: carrier_performance.shipment_id > shipment.shipment_id

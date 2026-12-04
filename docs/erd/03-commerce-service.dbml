@@ -1,0 +1,501 @@
+// commerce-service (commerce_svc) — 28 tables from 17 Flyway migrations
+// Paste vào https://dbdiagram.io/d để xuất ảnh ERD
+
+Table coupon {
+  coupon_id uuid [pk]
+  code varchar(50) [not null]
+  discount_type varchar(10) [not null]
+  discount_value numeric(19,2) [not null]
+  max_discount numeric(19,2)
+  min_order_amount numeric(19,2)
+  usage_limit int
+  used_count int [not null]
+  starts_at timestamptz
+  ends_at timestamptz
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  name varchar(255) [not null]
+  discount_label varchar(100)
+  min_spend numeric(19,2)
+  max_cap numeric(19,2)
+  date_range varchar(150)
+  scope varchar(50) [not null]
+  target_audience varchar(100)
+  categories text
+  description text
+  creator_role varchar(20) [not null]
+  seller_id uuid
+  store_id uuid
+  usage_limit_per_user int
+  is_public boolean [not null]
+  target_products_json text
+  category_ids_json text
+  shipping_options_json text
+}
+
+Table cart {
+  cart_id uuid [pk]
+  user_id uuid
+  guest_token varchar(100)
+  status varchar(20) [not null]
+  expires_at timestamptz
+  currency char(3) [not null]
+  subtotal numeric(19,2) [not null]
+  tax_amount numeric(19,2) [not null]
+  discount_amount numeric(19,2) [not null]
+  shipping_fee numeric(19,2) [not null]
+  total_amount numeric(19,2) [not null]
+  merged_into_cart_id uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table cart_item {
+  cart_item_id uuid [pk]
+  cart_id uuid [not null]
+  product_id uuid [not null]
+  sku_id uuid [not null]
+  seller_id uuid [not null]
+  quantity int [not null]
+  unit_price numeric(19,2) [not null]
+  subtotal numeric(19,2) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table checkout {
+  checkout_id uuid [pk]
+  cart_id uuid [not null]
+  user_id uuid [not null]
+  coupon_id uuid
+  idempotency_key varchar(100) [not null]
+  status varchar(20) [not null]
+  expires_at timestamptz
+  currency char(3) [not null]
+  subtotal numeric(19,2) [not null]
+  tax_amount numeric(19,2) [not null]
+  discount_amount numeric(19,2) [not null]
+  shipping_fee numeric(19,2) [not null]
+  total_amount numeric(19,2) [not null]
+  shipping_address jsonb
+  payment_method varchar(30)
+  carrier_code varchar(50)
+  carrier_service_code varchar(50)
+  estimated_delivery_at timestamptz
+  inventory_reservation_ref varchar(100)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  shipping_quote_id varchar(100)
+  carrier_cost numeric(19,2)
+  available_shipping_quotes jsonb
+}
+
+Table checkout_item {
+  checkout_item_id uuid [pk]
+  checkout_id uuid [not null]
+  product_id uuid [not null]
+  sku_id uuid [not null]
+  seller_id uuid [not null]
+  product_name varchar(255) [not null]
+  sku_code varchar(100)
+  variant_name varchar(255)
+  quantity int [not null]
+  unit_price numeric(19,2) [not null]
+  subtotal numeric(19,2) [not null]
+}
+
+Table orders {
+  order_id uuid [pk]
+  order_number varchar(50) [not null]
+  idempotency_key varchar(100) [not null]
+  source varchar(10) [not null]
+  checkout_id uuid
+  user_id uuid [not null]
+  auction_id uuid
+  status varchar(30) [not null]
+  currency char(3) [not null]
+  subtotal numeric(19,2) [not null]
+  tax_amount numeric(19,2) [not null]
+  discount_amount numeric(19,2) [not null]
+  shipping_fee numeric(19,2) [not null]
+  total_amount numeric(19,2) [not null]
+  shipping_address jsonb
+  payment_deadline_at timestamptz
+  paid_at timestamptz
+  cancelled_at timestamptz
+  cancel_reason text
+  completed_at timestamptz
+  version int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  shipping_quote_id varchar(100)
+  carrier_code varchar(50)
+  carrier_service_code varchar(50)
+  carrier_cost numeric(19,2)
+  estimated_delivery_at timestamptz
+  tracking_number varchar(100)
+  status_locked_by_admin boolean [not null]
+  is_demo_seed boolean [not null]
+}
+
+Table order_item {
+  order_item_id uuid [pk]
+  order_id uuid [not null]
+  product_id uuid [not null]
+  sku_id uuid [not null]
+  seller_id uuid [not null]
+  product_name varchar(255) [not null]
+  sku_code varchar(100)
+  variant_name varchar(255)
+  product_image_url text
+  quantity int [not null]
+  unit_price numeric(19,2) [not null]
+  discount_amount numeric(19,2) [not null]
+  subtotal numeric(19,2) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  category_id uuid
+  category_name varchar(255)
+}
+
+Table order_discount {
+  order_discount_id uuid [pk]
+  order_id uuid [not null]
+  coupon_id uuid [not null]
+  code varchar(50) [not null]
+  amount numeric(19,2) [not null]
+  created_at timestamptz [not null]
+  user_id uuid
+}
+
+Table order_status_history {
+  history_id uuid [pk]
+  order_id uuid [not null]
+  old_status varchar(30)
+  new_status varchar(30) [not null]
+  changed_by uuid
+  changed_at timestamptz [not null]
+  note text
+  actor_role varchar(20)
+}
+
+Table invoice {
+  invoice_id uuid [pk]
+  order_id uuid [not null]
+  invoice_number varchar(50) [not null]
+  amount numeric(19,2) [not null]
+  currency char(3) [not null]
+  tax_amount numeric(19,2) [not null]
+  billing_info jsonb
+  status varchar(10) [not null]
+  document_url text
+  issued_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table payment {
+  payment_id uuid [pk]
+  order_id uuid [not null]
+  provider varchar(30) [not null]
+  method varchar(30)
+  attempt_no int [not null]
+  status varchar(20) [not null]
+  amount numeric(19,2) [not null]
+  currency char(3) [not null]
+  provider_ref varchar(100)
+  idempotency_key varchar(100) [not null]
+  expires_at timestamptz
+  paid_at timestamptz
+  failure_code varchar(50)
+  failure_reason text
+  reconciliation_status varchar(20)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table payment_callback {
+  callback_id uuid [pk]
+  payment_id uuid
+  provider varchar(30) [not null]
+  provider_event_id varchar(100) [not null]
+  event_type varchar(50)
+  payload jsonb
+  received_at timestamptz [not null]
+  processed_at timestamptz
+  process_error text
+}
+
+Table refund {
+  refund_id uuid [pk]
+  payment_id uuid [not null]
+  order_id uuid [not null]
+  amount numeric(19,2) [not null]
+  currency char(3) [not null]
+  reason text
+  status varchar(20) [not null]
+  provider_ref varchar(100)
+  idempotency_key varchar(100) [not null]
+  requested_by uuid
+  completed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table audit_log {
+  audit_id uuid [pk]
+  actor_id uuid
+  actor_type varchar(20) [not null]
+  action varchar(100) [not null]
+  entity_type varchar(50) [not null]
+  entity_id uuid
+  old_value jsonb
+  new_value jsonb
+  trace_id varchar(64)
+  created_at timestamptz [not null]
+}
+
+Table outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table inbox_event {
+  event_id uuid [pk]
+  event_type varchar(100) [not null]
+  source_service varchar(50) [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  status varchar(20) [not null]
+  retry_count int [not null]
+  last_error text
+  received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Table dispute {
+  dispute_id uuid [pk]
+  dispute_code varchar(50) [not null, unique]
+  order_id uuid
+  buyer_id varchar(50) [not null]
+  buyer_name varchar(100) [not null]
+  buyer_trust_score int
+  seller_id varchar(50) [not null]
+  seller_name varchar(100) [not null]
+  seller_trust_score int
+  item_title varchar(255) [not null]
+  escrow_amount numeric(19,2) [not null]
+  escrow_state varchar(20) [not null]
+  priority varchar(20) [not null]
+  dispute_type varchar(50) [not null]
+  type_badge varchar(50) [not null]
+  status varchar(20) [not null]
+  reason_title varchar(255) [not null]
+  reason_desc text
+  resolution_type varchar(30)
+  trust_penalty int
+  admin_notes text
+  resolved_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table re_property_offer {
+  offer_id varchar(50) [pk]
+  property_id varchar(50) [not null]
+  property_title varchar(255) [not null]
+  listed_price numeric(19,2) [not null]
+  buyer_id uuid [not null]
+  seller_id uuid
+  seller_name varchar(255)
+  current_offered_price numeric(19,2) [not null]
+  last_counter_price numeric(19,2)
+  final_agreed_price numeric(19,2)
+  payment_plan varchar(50)
+  contingencies text
+  valid_until date
+  status varchar(30) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table re_offer_negotiation_log {
+  log_id uuid [pk]
+  offer_id varchar(50) [not null]
+  actor_role varchar(20) [not null]
+  proposed_price numeric(19,2) [not null]
+  message text
+  created_at timestamptz [not null]
+}
+
+Table re_property_deposit {
+  deposit_id varchar(50) [pk]
+  offer_id varchar(50)
+  property_id varchar(50) [not null]
+  property_title varchar(255) [not null]
+  buyer_id uuid [not null]
+  agreed_price numeric(19,2) [not null]
+  deposit_amount numeric(19,2) [not null]
+  payment_method varchar(30) [not null]
+  order_id uuid
+  payment_id uuid
+  transfer_code varchar(100)
+  payment_url text
+  agreed_terms boolean [not null]
+  status varchar(30) [not null]
+  transaction_ref varchar(100)
+  receipt_qr_url text
+  transaction_id varchar(50)
+  expires_at timestamptz
+  paid_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table re_property_transaction {
+  transaction_id varchar(50) [pk]
+  deposit_id varchar(50)
+  offer_id varchar(50)
+  property_id varchar(50) [not null]
+  property_title varchar(255) [not null]
+  legal_status varchar(100) [not null]
+  total_value numeric(19,2) [not null]
+  deposit_paid numeric(19,2) [not null]
+  current_stage varchar(30) [not null]
+  buyer_id uuid [not null]
+  buyer_name varchar(255) [not null]
+  seller_id uuid
+  seller_name varchar(255) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table re_transaction_document {
+  doc_id varchar(50) [pk]
+  transaction_id varchar(50) [not null]
+  title varchar(255) [not null]
+  doc_type varchar(50) [not null]
+  file_url text
+  verification_status varchar(30) [not null]
+  is_signed_by_buyer boolean [not null]
+  is_signed_by_seller boolean [not null]
+  signature_hash varchar(255)
+  certificate_id varchar(100)
+  signed_at timestamptz
+  uploaded_at timestamptz [not null]
+}
+
+Table re_favorite_property {
+  favorite_id varchar(50) [pk]
+  buyer_id uuid [not null]
+  property_id varchar(50) [not null]
+  created_at timestamptz [not null]
+}
+
+Table re_property_viewing_slot {
+  slot_id uuid [pk]
+  property_id varchar(50) [not null]
+  time_slot varchar(30) [not null]
+  start_time time [not null]
+  end_time time [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+}
+
+Table re_property_appointment {
+  appointment_id varchar(50) [pk]
+  buyer_id uuid [not null]
+  property_id varchar(50) [not null]
+  property_title varchar(255) [not null]
+  agent_id uuid
+  agent_name varchar(255)
+  agent_phone varchar(50)
+  scheduled_date date [not null]
+  time_slot varchar(30) [not null]
+  visit_type varchar(30) [not null]
+  note text
+  status varchar(30) [not null]
+  reschedule_reason text
+  rescheduled_at timestamptz
+  cancel_reason text
+  cancelled_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table product_reviews {
+  review_id uuid [pk]
+  order_id uuid [not null]
+  order_item_id uuid [not null, unique]
+  product_id uuid [not null]
+  sku_id uuid
+  seller_id uuid [not null]
+  buyer_id uuid [not null]
+  rating smallint [not null]
+  comment text
+  image_urls jsonb
+  created_at timestamptz [not null]
+  seller_reply text
+  seller_replied_at timestamptz
+}
+
+Table dispute_assignments {
+  assignment_id uuid [pk]
+  dispute_id uuid [not null]
+  admin_id uuid [not null]
+  assignment_role varchar(20) [not null]
+  status varchar(20) [not null]
+  assigned_by uuid [not null]
+  assigned_at timestamptz [not null]
+  revoked_by uuid
+  revoked_at timestamptz
+  revoke_reason varchar(255)
+  version bigint [not null]
+}
+
+Table dispute_assignment_audit_logs {
+  audit_id uuid [pk]
+  assignment_id uuid [not null]
+  dispute_id uuid [not null]
+  admin_id uuid [not null]
+  action varchar(30) [not null]
+  actor_id uuid [not null]
+  reason varchar(500)
+  trace_id varchar(100)
+  occurred_at timestamptz [not null]
+}
+
+Ref: cart.merged_into_cart_id > cart.cart_id
+Ref: cart_item.cart_id > cart.cart_id
+Ref: checkout.cart_id > cart.cart_id
+Ref: checkout.coupon_id > coupon.coupon_id
+Ref: checkout_item.checkout_id > checkout.checkout_id
+Ref: orders.checkout_id > checkout.checkout_id
+Ref: order_item.order_id > orders.order_id
+Ref: order_discount.coupon_id > coupon.coupon_id
+Ref: order_discount.order_id > orders.order_id
+Ref: order_status_history.order_id > orders.order_id
+Ref: invoice.order_id > orders.order_id
+Ref: payment.order_id > orders.order_id
+Ref: payment_callback.payment_id > payment.payment_id
+Ref: refund.order_id > payment.order_id
+Ref: refund.payment_id > payment.payment_id
+Ref: re_offer_negotiation_log.offer_id > re_property_offer.offer_id
+Ref: re_property_deposit.offer_id > re_property_offer.offer_id
+Ref: re_property_transaction.deposit_id > re_property_deposit.deposit_id
+Ref: re_property_transaction.offer_id > re_property_offer.offer_id
+Ref: re_transaction_document.transaction_id > re_property_transaction.transaction_id
+Ref: product_reviews.order_id > orders.order_id
+Ref: product_reviews.order_item_id > order_item.order_item_id
+Ref: dispute_assignments.dispute_id > dispute.dispute_id
+Ref: dispute_assignment_audit_logs.assignment_id > dispute_assignments.assignment_id
+Ref: dispute_assignment_audit_logs.dispute_id > dispute.dispute_id

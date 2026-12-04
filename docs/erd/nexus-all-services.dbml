@@ -1,0 +1,2066 @@
+// Nexus E-Commerce & Auction Platform — Full Database ERD (6 Isolated Schemas)
+// Paste trực tiếp vào https://dbdiagram.io/d để xem & xuất PNG/PDF/SVG độ phân giải cao
+
+// ================= user-service (user_svc) =================
+Table user_svc.users {
+  id uuid [pk]
+  full_name varchar(120) [not null]
+  email varchar(200) [not null]
+  phone varchar(20)
+  password_hash varchar(255) [not null]
+  role varchar(20) [not null]
+  reputation_score int [not null]
+  auctions_won int [not null]
+  total_tx int [not null]
+  gender varchar(10)
+  active boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  identification_number varchar(30)
+  address varchar(255)
+  dob date
+  status varchar(20) [not null]
+  deleted_at timestamptz
+  avatar_url text
+  bio text
+  alias varchar(60)
+}
+
+Table user_svc.outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table user_svc.roles {
+  id uuid [pk]
+  name varchar(50) [not null]
+  role_code varchar(50) [not null, unique]
+  description varchar(255)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_svc.role_permissions {
+  id uuid [pk]
+  role_id uuid [not null]
+  permission varchar(100) [not null]
+}
+
+Table user_svc.user_reviews {
+  id uuid [pk]
+  reviewer_id uuid [not null]
+  target_user_id uuid [not null]
+  transaction_id uuid [not null]
+  transaction_type varchar(50) [not null]
+  score int [not null]
+  comment text
+  created_at timestamptz [not null]
+}
+
+Table user_svc.reputation_history {
+  id uuid [pk]
+  user_id uuid [not null]
+  adjusted_by uuid [not null]
+  delta_score int [not null]
+  previous_score int [not null]
+  new_score int [not null]
+  reason text [not null]
+  created_at timestamptz [not null]
+}
+
+Table user_svc.user_social_accounts {
+  id uuid [pk]
+  user_id uuid [not null]
+  provider varchar(50) [not null]
+  provider_user_id varchar(255) [not null]
+  email varchar(200)
+  avatar_url varchar(500)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_svc.support_ticket {
+  ticket_id uuid [pk]
+  ticket_number varchar(50) [not null, unique]
+  subject varchar(255) [not null]
+  category varchar(50) [not null]
+  priority varchar(20) [not null]
+  status varchar(20) [not null]
+  assigned_to varchar(100)
+  user_name varchar(100) [not null]
+  user_email varchar(150) [not null]
+  description text
+  attachments text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  user_id uuid
+  user_role varchar(30)
+  user_phone varchar(30)
+  reference_code varchar(100)
+  assignee_id uuid
+}
+
+Table user_svc.user_addresses {
+  id uuid [pk]
+  user_id uuid [not null]
+  label varchar(80) [not null]
+  recipient_name varchar(100) [not null]
+  phone_number varchar(20) [not null]
+  province varchar(100) [not null]
+  ward varchar(100)
+  street_address varchar(255) [not null]
+  full_address varchar(500) [not null]
+  country varchar(80) [not null]
+  delivery_notes varchar(255)
+  latitude numeric(10,7)
+  longitude numeric(10,7)
+  provider_place_id varchar(255)
+  map_provider varchar(30)
+  is_default boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  address_type varchar(20) [not null]
+  province_code varchar(32)
+  ward_code varchar(32)
+  ghn_province_id bigint
+  ghn_ward_id bigint
+  ghn_mapping_status varchar(30) [not null]
+  admin_catalog_version varchar(40)
+  verified_street_address varchar(255)
+  address_detail varchar(255)
+  formatted_address varchar(500)
+  verification_status varchar(30) [not null]
+  verification_provider varchar(40)
+  location_precision varchar(40) [not null]
+  spatial_verification_status varchar(40) [not null]
+  verified_at timestamptz
+  verification_failure_reason varchar(64)
+  verification_metadata text
+}
+
+Table user_svc.user_payment_methods {
+  id uuid [pk]
+  user_id uuid [not null]
+  payment_type varchar(30) [not null]
+  label varchar(80) [not null]
+  bank_code varchar(30) [not null]
+  bank_name varchar(150) [not null]
+  account_number varchar(50) [not null]
+  account_holder_name varchar(120) [not null]
+  branch_name varchar(150)
+  is_default boolean [not null]
+  is_verified boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_svc.stores {
+  id uuid [pk]
+  seller_id uuid [not null, unique]
+  name varchar(120) [not null]
+  slug varchar(150) [not null, unique]
+  bio text
+  logo_url text
+  banner_url text
+  contact_email varchar(200)
+  contact_phone varchar(20)
+  pickup_address varchar(255) [not null]
+  pickup_ward varchar(100)
+  pickup_district varchar(100)
+  pickup_city varchar(100) [not null]
+  status varchar(20) [not null]
+  rating numeric(3,2) [not null]
+  total_sales int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  pickup_province_code varchar(32)
+  pickup_ward_code varchar(32)
+  ghn_province_id bigint
+  ghn_ward_id bigint
+  ghn_mapping_status varchar(30) [not null]
+  admin_catalog_version varchar(40)
+  verified_pickup_address varchar(255)
+  pickup_address_detail varchar(255)
+  pickup_formatted_address varchar(500)
+  pickup_latitude numeric(10,7)
+  pickup_longitude numeric(10,7)
+  pickup_provider_place_id varchar(255)
+  address_verification_status varchar(30) [not null]
+  address_verification_provider varchar(40)
+  pickup_location_precision varchar(40) [not null]
+  spatial_verification_status varchar(40) [not null]
+  address_verified_at timestamptz
+  address_verification_failure_reason varchar(64)
+}
+
+Table user_svc.seller_registrations {
+  id uuid [pk]
+  user_id uuid [not null]
+  store_name varchar(120) [not null]
+  store_slug varchar(150) [not null]
+  store_bio text
+  store_logo_url text
+  store_banner_url text
+  contact_email varchar(200)
+  contact_phone varchar(20)
+  pickup_address varchar(255) [not null]
+  pickup_city varchar(100) [not null]
+  pickup_district varchar(100)
+  pickup_ward varchar(100)
+  identity_full_name varchar(120) [not null]
+  identity_number varchar(20) [not null]
+  identity_issue_date date
+  identity_issue_place varchar(150)
+  cccd_front_url text [not null]
+  cccd_back_url text [not null]
+  portrait_url text [not null]
+  business_type varchar(20) [not null]
+  tax_code varchar(30) [not null]
+  tax_registered_name varchar(200)
+  tax_registered_address text
+  business_license_url text
+  bank_code varchar(30) [not null]
+  bank_account_number varchar(50) [not null]
+  bank_account_holder varchar(120) [not null]
+  status varchar(30) [not null]
+  rejection_reason text
+  admin_note text
+  reviewed_by uuid
+  reviewed_at timestamptz
+  vietqr_verified_at timestamptz
+  vietqr_tax_matched boolean
+  vietqr_lookup_status varchar(30)
+  vietqr_business_name text
+  vietqr_business_address text
+  terms_accepted boolean [not null]
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  pickup_province_code varchar(32)
+  pickup_ward_code varchar(32)
+  ghn_province_id bigint
+  ghn_ward_id bigint
+  ghn_mapping_status varchar(30) [not null]
+  admin_catalog_version varchar(40)
+  verified_pickup_address varchar(255)
+  pickup_address_detail varchar(255)
+  pickup_formatted_address varchar(500)
+  pickup_latitude numeric(10,7)
+  pickup_longitude numeric(10,7)
+  pickup_provider_place_id varchar(255)
+  address_verification_status varchar(30) [not null]
+  address_verification_provider varchar(40)
+  pickup_location_precision varchar(40) [not null]
+  spatial_verification_status varchar(40) [not null]
+  address_verified_at timestamptz
+  address_verification_failure_reason varchar(64)
+}
+
+Table user_svc.wallets {
+  id uuid [pk]
+  user_id uuid [not null]
+  store_id uuid
+  type varchar(20) [not null]
+  currency varchar(10) [not null]
+  balance numeric(19,2) [not null]
+  hold_balance numeric(19,2) [not null]
+  status varchar(20) [not null]
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_svc.wallet_topup_payments {
+  id uuid [pk]
+  wallet_id uuid [not null]
+  user_id uuid [not null]
+  provider varchar(30) [not null]
+  txn_ref varchar(100) [not null, unique]
+  amount numeric(19,2) [not null]
+  currency varchar(10) [not null]
+  bank_code varchar(30)
+  payment_url text
+  vnp_transaction_no varchar(100)
+  vnp_response_code varchar(20)
+  status varchar(20) [not null]
+  paid_at timestamptz
+  expires_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_svc.wallet_transactions {
+  id uuid [pk]
+  wallet_id uuid [not null]
+  reference_id varchar(100) [not null]
+  reference_type varchar(50) [not null]
+  amount numeric(19,2) [not null]
+  balance_before numeric(19,2) [not null]
+  balance_after numeric(19,2) [not null]
+  direction varchar(10) [not null]
+  status varchar(20) [not null]
+  description text
+  created_at timestamptz [not null]
+  hold_balance_before numeric(19,2)
+  hold_balance_after numeric(19,2)
+  available_balance_after numeric(19,2)
+  hold_reference_id varchar(100)
+}
+
+Table user_svc.payout_requests {
+  id uuid [pk]
+  wallet_id uuid [not null]
+  user_id uuid [not null]
+  wallet_type varchar(20) [not null]
+  amount numeric(19,2) [not null]
+  fee numeric(19,2) [not null]
+  net_amount numeric(19,2) [not null]
+  bank_code varchar(30) [not null]
+  bank_account_number varchar(50) [not null]
+  bank_account_holder varchar(120) [not null]
+  status varchar(30) [not null]
+  provider_payout_ref varchar(100)
+  note text
+  rejection_reason text
+  processed_by uuid
+  processed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_svc.store_registrations {
+  id uuid [pk]
+  user_id uuid [not null]
+  store_name varchar(120) [not null]
+  phone varchar(20) [not null]
+  email varchar(200) [not null]
+  business_type varchar(30) [not null]
+  identification_number varchar(50) [not null]
+  pickup_address varchar(255) [not null]
+  city varchar(100) [not null]
+  ward varchar(100)
+  description text
+  status varchar(30) [not null]
+  rejection_reason text
+  reviewed_by uuid
+  reviewed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  bank_name varchar(100)
+  bank_account_number varchar(50)
+  bank_account_holder varchar(150)
+  cccd_front_url text
+  cccd_back_url text
+  tax_document_url text
+  pickup_province_code varchar(32)
+  pickup_ward_code varchar(32)
+  ghn_province_id bigint
+  ghn_ward_id bigint
+  ghn_mapping_status varchar(30) [not null]
+  admin_catalog_version varchar(40)
+  verified_pickup_address varchar(255)
+  pickup_address_detail varchar(255)
+  pickup_formatted_address varchar(500)
+  pickup_latitude numeric(10,7)
+  pickup_longitude numeric(10,7)
+  pickup_provider_place_id varchar(255)
+  address_verification_status varchar(30) [not null]
+  address_verification_provider varchar(40)
+  pickup_location_precision varchar(40) [not null]
+  spatial_verification_status varchar(40) [not null]
+  address_verified_at timestamptz
+  address_verification_failure_reason varchar(64)
+}
+
+Table user_svc.admin_audit_logs {
+  id uuid [pk]
+  action varchar(100) [not null]
+  service varchar(60) [not null]
+  category varchar(40) [not null]
+  actor_id varchar(100)
+  actor_name varchar(150) [not null]
+  actor_role varchar(60) [not null]
+  ip_address varchar(60) [not null]
+  location varchar(100) [not null]
+  target_type varchar(60)
+  target_id varchar(100)
+  payload text [not null]
+  sha256_hash varchar(128) [not null]
+  created_at timestamptz [not null]
+}
+
+Table user_svc.user_compliance_logs {
+  id uuid [pk]
+  user_id uuid [not null]
+  incident varchar(255) [not null]
+  classification varchar(100) [not null]
+  outcome varchar(60) [not null]
+  auditor varchar(100) [not null]
+  icon varchar(50) [not null]
+  is_primary boolean [not null]
+  reference_id varchar(100)
+  created_at timestamptz [not null]
+}
+
+Table user_svc.user_activity_logs {
+  id uuid [pk]
+  user_id uuid [not null]
+  action varchar(255) [not null]
+  sub_text varchar(255)
+  telemetry varchar(150) [not null]
+  environment varchar(150) [not null]
+  icon varchar(50) [not null]
+  icon_primary boolean [not null]
+  created_at timestamptz [not null]
+}
+
+Table user_svc.support_ticket_messages {
+  message_id uuid [pk]
+  ticket_id uuid [not null]
+  sender_id uuid
+  sender_name varchar(100) [not null]
+  sender_role varchar(40) [not null]
+  mode varchar(30) [not null]
+  message text [not null]
+  attachments text
+  created_at timestamptz [not null]
+}
+
+Table user_svc.user_permissions {
+  id uuid [pk]
+  user_id uuid [not null]
+  permission_code varchar(64) [not null]
+  status varchar(20) [not null]
+  grant_source varchar(30) [not null]
+  granted_by uuid [not null]
+  granted_at timestamptz [not null]
+  grant_reason varchar(255)
+  revoked_by uuid
+  revoked_at timestamptz
+  revoke_reason varchar(255)
+  version bigint [not null]
+}
+
+Table user_svc.address_verification_audit_log {
+  id uuid [pk]
+  target_type varchar(40) [not null]
+  target_id uuid
+  user_id uuid
+  rollout_mode varchar(20) [not null]
+  action_type varchar(30) [not null]
+  verification_status varchar(30) [not null]
+  failure_reason varchar(64)
+  provider varchar(40)
+  location_precision varchar(40)
+  spatial_verification_status varchar(40)
+  province_code varchar(32)
+  ward_code varchar(32)
+  blocked boolean [not null]
+  created_at timestamptz [not null]
+}
+
+Table user_svc.admin_catalog_releases {
+  version varchar(40) [pk]
+  effective_from date [not null]
+  is_active boolean [not null]
+  source_name varchar(200) [not null]
+  legal_basis varchar(500)
+  checksum varchar(128) [not null]
+  province_count integer [not null]
+  ward_count integer [not null]
+  spatial_boundary_available boolean [not null]
+  note text
+  created_at timestamptz [not null]
+}
+
+Table user_svc.admin_provinces {
+  id bigserial [pk]
+  release_version varchar(40) [not null]
+  nexus_code varchar(32) [not null]
+  official_code varchar(16) [not null]
+  name varchar(150) [not null]
+  short_name varchar(120) [not null]
+  division_type varchar(40) [not null]
+  codename varchar(150) [not null]
+  aliases_json jsonb [not null]
+  created_at timestamptz [not null]
+}
+
+Table user_svc.admin_wards {
+  id bigserial [pk]
+  release_version varchar(40) [not null]
+  province_id bigint [not null]
+  province_nexus_code varchar(32) [not null]
+  nexus_code varchar(32) [not null]
+  official_code varchar(16) [not null]
+  name varchar(150) [not null]
+  short_name varchar(120) [not null]
+  division_type varchar(40) [not null]
+  codename varchar(150) [not null]
+  aliases_json jsonb [not null]
+  created_at timestamptz [not null]
+}
+
+Table user_svc.admin_carrier_mappings {
+  id bigserial [pk]
+  release_version varchar(40) [not null]
+  carrier_code varchar(30) [not null]
+  division_type varchar(20) [not null]
+  nexus_code varchar(32) [not null]
+  carrier_unit_id bigint
+  carrier_unit_name varchar(150)
+  mapping_status varchar(30) [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_svc.admin_division_mergers {
+  id bigserial [pk]
+  release_version varchar(40) [not null]
+  division_type varchar(20) [not null]
+  old_nexus_code varchar(32) [not null]
+  old_official_code varchar(16)
+  old_name varchar(150) [not null]
+  new_nexus_code varchar(32) [not null]
+  new_official_code varchar(16)
+  new_name varchar(150) [not null]
+  legal_basis varchar(120) [not null]
+  effective_from date [not null]
+  notes varchar(255)
+}
+
+Table user_svc.consumed_address_tokens {
+  jti varchar(64) [pk]
+  user_id uuid [not null]
+  purpose varchar(40) [not null]
+  expires_at timestamptz [not null]
+  consumed_at timestamptz [not null]
+}
+
+Ref: user_svc.role_permissions.role_id > user_svc.roles.id
+Ref: user_svc.user_reviews.reviewer_id > user_svc.users.id
+Ref: user_svc.user_reviews.target_user_id > user_svc.users.id
+Ref: user_svc.reputation_history.adjusted_by > user_svc.users.id
+Ref: user_svc.reputation_history.user_id > user_svc.users.id
+Ref: user_svc.user_social_accounts.user_id > user_svc.users.id
+Ref: user_svc.user_addresses.user_id > user_svc.users.id
+Ref: user_svc.user_payment_methods.user_id > user_svc.users.id
+Ref: user_svc.stores.seller_id > user_svc.users.id
+Ref: user_svc.seller_registrations.reviewed_by > user_svc.users.id
+Ref: user_svc.seller_registrations.user_id > user_svc.users.id
+Ref: user_svc.wallets.store_id > user_svc.stores.id
+Ref: user_svc.wallets.user_id > user_svc.users.id
+Ref: user_svc.wallet_topup_payments.user_id > user_svc.users.id
+Ref: user_svc.wallet_topup_payments.wallet_id > user_svc.wallets.id
+Ref: user_svc.wallet_transactions.wallet_id > user_svc.wallets.id
+Ref: user_svc.payout_requests.processed_by > user_svc.users.id
+Ref: user_svc.payout_requests.user_id > user_svc.users.id
+Ref: user_svc.payout_requests.wallet_id > user_svc.wallets.id
+Ref: user_svc.store_registrations.reviewed_by > user_svc.users.id
+Ref: user_svc.store_registrations.user_id > user_svc.users.id
+Ref: user_svc.support_ticket_messages.ticket_id > user_svc.support_ticket.ticket_id
+Ref: user_svc.user_permissions.granted_by > user_svc.users.id
+Ref: user_svc.user_permissions.revoked_by > user_svc.users.id
+Ref: user_svc.user_permissions.user_id > user_svc.users.id
+Ref: user_svc.admin_provinces.release_version > user_svc.admin_catalog_releases.version
+Ref: user_svc.admin_wards.province_id > user_svc.admin_provinces.id
+Ref: user_svc.admin_wards.province_nexus_code > user_svc.admin_provinces.nexus_code
+Ref: user_svc.admin_wards.release_version > user_svc.admin_catalog_releases.version
+Ref: user_svc.admin_wards.release_version > user_svc.admin_provinces.release_version
+Ref: user_svc.admin_carrier_mappings.release_version > user_svc.admin_catalog_releases.version
+Ref: user_svc.admin_division_mergers.new_nexus_code > user_svc.admin_provinces.nexus_code
+Ref: user_svc.admin_division_mergers.release_version > user_svc.admin_catalog_releases.version
+Ref: user_svc.admin_division_mergers.release_version > user_svc.admin_provinces.release_version
+
+TableGroup user_svc {
+  user_svc.users
+  user_svc.outbox_event
+  user_svc.roles
+  user_svc.role_permissions
+  user_svc.user_reviews
+  user_svc.reputation_history
+  user_svc.user_social_accounts
+  user_svc.support_ticket
+  user_svc.user_addresses
+  user_svc.user_payment_methods
+  user_svc.stores
+  user_svc.seller_registrations
+  user_svc.wallets
+  user_svc.wallet_topup_payments
+  user_svc.wallet_transactions
+  user_svc.payout_requests
+  user_svc.store_registrations
+  user_svc.admin_audit_logs
+  user_svc.user_compliance_logs
+  user_svc.user_activity_logs
+  user_svc.support_ticket_messages
+  user_svc.user_permissions
+  user_svc.address_verification_audit_log
+  user_svc.admin_catalog_releases
+  user_svc.admin_provinces
+  user_svc.admin_wards
+  user_svc.admin_carrier_mappings
+  user_svc.admin_division_mergers
+  user_svc.consumed_address_tokens
+}
+
+// ================= catalog-service (catalog_svc) =================
+Table catalog_svc.categories {
+  id uuid [pk]
+  parent_id uuid
+  name varchar(150) [not null]
+  level int [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz
+  created_by uuid
+  updated_by uuid
+  scope varchar(10)
+  seller_id uuid
+  description text
+  domain_type varchar(30) [not null]
+}
+
+Table catalog_svc.category_attributes {
+  id uuid [pk]
+  category_id uuid [not null]
+  code varchar(50) [not null]
+  name varchar(100) [not null]
+  scope varchar(20) [not null]
+  data_type varchar(20) [not null]
+  allowed_values jsonb
+  unit varchar(20)
+  is_required boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table catalog_svc.products {
+  id uuid [pk]
+  category_id uuid [not null]
+  seller_id uuid [not null]
+  name varchar(255) [not null]
+  description text
+  condition varchar(20) [not null]
+  display_price numeric(19,2) [not null]
+  currency varchar(3) [not null]
+  is_auction_enabled boolean [not null]
+  status varchar(20) [not null]
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz
+  created_by uuid
+  updated_by uuid
+}
+
+Table catalog_svc.product_images {
+  id uuid [pk]
+  product_id uuid [not null]
+  image_url text [not null]
+  is_primary boolean [not null]
+  sort_order int [not null]
+  created_at timestamptz [not null]
+}
+
+Table catalog_svc.product_variants {
+  id uuid [pk]
+  product_id uuid [not null]
+  sku varchar(100) [not null]
+  variant_name varchar(255) [not null]
+  price numeric(19,2) [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz
+  stock_quantity int [not null]
+}
+
+Table catalog_svc.product_attribute_values {
+  id uuid [pk]
+  product_id uuid [not null]
+  attribute_id uuid [not null]
+  value text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table catalog_svc.variant_attribute_values {
+  id uuid [pk]
+  variant_id uuid [not null]
+  attribute_id uuid [not null]
+  value varchar(255) [not null]
+  created_at timestamptz [not null]
+}
+
+Table catalog_svc.outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table catalog_svc.inbox_event {
+  event_id uuid [pk]
+  event_type varchar(100) [not null]
+  source_service varchar(50) [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  status varchar(20) [not null]
+  retry_count int [not null]
+  last_error text
+  received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Table catalog_svc.product_category_memberships {
+  product_id uuid [pk]
+  category_id uuid [pk]
+  created_at timestamptz [not null]
+  created_by uuid
+}
+
+Table catalog_svc.category_legacy_scope_backlog {
+  category_id uuid [pk]
+  detected_at timestamptz [not null]
+}
+
+Table catalog_svc.store_category_mapping_legacy_backlog {
+  store_category_id uuid [pk]
+  detected_at timestamptz [not null]
+}
+
+Table catalog_svc.store_category_global_mappings {
+  store_category_id uuid [pk]
+  global_category_id uuid [not null]
+  status varchar(10) [not null]
+  requested_by uuid [not null]
+  requested_at timestamptz [not null]
+  request_reason text
+  reviewed_by uuid
+  reviewed_at timestamptz
+  review_reason text
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  current_request_id uuid
+}
+
+Table catalog_svc.store_category_global_mapping_audit {
+  audit_id uuid [pk]
+  store_category_id uuid [not null]
+  global_category_id uuid [not null]
+  status varchar(10) [not null]
+  event_type varchar(10) [not null]
+  requested_by uuid [not null]
+  requested_at timestamptz [not null]
+  request_reason text
+  reviewed_by uuid
+  reviewed_at timestamptz
+  review_reason text
+  version bigint [not null]
+  changed_at timestamptz [not null]
+}
+
+Table catalog_svc.product_hide_states {
+  product_id uuid [pk]
+  is_hidden boolean [not null]
+  hidden_by uuid
+  hidden_at timestamptz
+  hide_reason text
+  unhidden_by uuid
+  unhidden_at timestamptz
+  unhide_reason text
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table catalog_svc.product_hide_audit {
+  audit_id uuid [pk]
+  product_id uuid [not null]
+  event_type varchar(10) [not null]
+  actor_id uuid [not null]
+  reason text [not null]
+  occurred_at timestamptz [not null]
+  state_version bigint [not null]
+}
+
+Table catalog_svc.category_mapping_requests {
+  id uuid [pk]
+  store_category_id uuid [not null]
+  global_category_id uuid [not null]
+  status varchar(10) [not null]
+  requested_by uuid [not null]
+  requested_at timestamptz [not null]
+  request_reason text
+  reviewed_by uuid
+  reviewed_at timestamptz
+  review_reason text
+  version bigint [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table catalog_svc.job_applications {
+  id uuid [pk]
+  product_id uuid [not null]
+  applicant_id uuid [not null]
+  full_name varchar(150) [not null]
+  email varchar(150) [not null]
+  phone varchar(30) [not null]
+  cv_url text [not null]
+  cover_letter text
+  status varchar(30) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  cv_file_id uuid
+  cv_file_name varchar(150)
+}
+
+Table catalog_svc.private_concierge_requests {
+  id uuid [pk]
+  inquiry_code varchar(32) [not null]
+  product_id uuid [not null]
+  requester_id uuid [not null]
+  contact_name varchar(150)
+  contact_phone varchar(30)
+  contact_email varchar(150)
+  preferred_contact_method varchar(40)
+  consultation_topic varchar(50)
+  appointment_window varchar(150)
+  nda_accepted boolean [not null]
+  message text
+  status varchar(30) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  budget_range varchar(100)
+}
+
+Table catalog_svc.job_application_cv_files {
+  id uuid [pk]
+  applicant_id uuid [not null]
+  object_key varchar(500) [not null]
+  original_filename varchar(150) [not null]
+  content_type varchar(120) [not null]
+  file_size bigint [not null]
+  sha256_checksum varchar(64) [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table catalog_svc.ai_assistant_sessions {
+  id uuid [pk]
+  user_id uuid [not null]
+  title varchar(200) [not null]
+  preview varchar(500)
+  messages_json text [not null]
+  requirement_state_json text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table catalog_svc.user_interest_profiles {
+  user_id uuid [pk]
+  top_domain varchar(50)
+  top_domain_label varchar(150)
+  top_query_keyword varchar(150)
+  domain_scores_json text [not null]
+  keyword_counts_json text [not null]
+  preferred_brands_json text [not null]
+  last_max_price numeric(15,2)
+  policy_accepted boolean [not null]
+  policy_version varchar(20)
+  policy_accepted_at timestamptz
+  updated_at timestamptz [not null]
+}
+
+Ref: catalog_svc.categories.parent_id > catalog_svc.categories.id
+Ref: catalog_svc.category_attributes.category_id > catalog_svc.categories.id
+Ref: catalog_svc.products.category_id > catalog_svc.categories.id
+Ref: catalog_svc.product_images.product_id > catalog_svc.products.id
+Ref: catalog_svc.product_variants.product_id > catalog_svc.products.id
+Ref: catalog_svc.product_attribute_values.attribute_id > catalog_svc.category_attributes.id
+Ref: catalog_svc.product_attribute_values.product_id > catalog_svc.products.id
+Ref: catalog_svc.variant_attribute_values.attribute_id > catalog_svc.category_attributes.id
+Ref: catalog_svc.variant_attribute_values.variant_id > catalog_svc.product_variants.id
+Ref: catalog_svc.product_category_memberships.category_id > catalog_svc.categories.id
+Ref: catalog_svc.product_category_memberships.product_id > catalog_svc.products.id
+Ref: catalog_svc.category_legacy_scope_backlog.category_id > catalog_svc.categories.id
+Ref: catalog_svc.store_category_mapping_legacy_backlog.store_category_id > catalog_svc.categories.id
+Ref: catalog_svc.store_category_global_mappings.current_request_id > catalog_svc.category_mapping_requests.id
+Ref: catalog_svc.store_category_global_mappings.global_category_id > catalog_svc.categories.id
+Ref: catalog_svc.store_category_global_mappings.store_category_id > catalog_svc.categories.id
+Ref: catalog_svc.store_category_global_mappings.store_category_id > catalog_svc.category_mapping_requests.store_category_id
+Ref: catalog_svc.product_hide_states.product_id > catalog_svc.products.id
+Ref: catalog_svc.product_hide_audit.product_id > catalog_svc.products.id
+Ref: catalog_svc.category_mapping_requests.global_category_id > catalog_svc.categories.id
+Ref: catalog_svc.category_mapping_requests.store_category_id > catalog_svc.categories.id
+Ref: catalog_svc.job_applications.cv_file_id > catalog_svc.job_application_cv_files.id
+Ref: catalog_svc.job_applications.product_id > catalog_svc.products.id
+Ref: catalog_svc.private_concierge_requests.product_id > catalog_svc.products.id
+
+TableGroup catalog_svc {
+  catalog_svc.categories
+  catalog_svc.category_attributes
+  catalog_svc.products
+  catalog_svc.product_images
+  catalog_svc.product_variants
+  catalog_svc.product_attribute_values
+  catalog_svc.variant_attribute_values
+  catalog_svc.outbox_event
+  catalog_svc.inbox_event
+  catalog_svc.product_category_memberships
+  catalog_svc.category_legacy_scope_backlog
+  catalog_svc.store_category_mapping_legacy_backlog
+  catalog_svc.store_category_global_mappings
+  catalog_svc.store_category_global_mapping_audit
+  catalog_svc.product_hide_states
+  catalog_svc.product_hide_audit
+  catalog_svc.category_mapping_requests
+  catalog_svc.job_applications
+  catalog_svc.private_concierge_requests
+  catalog_svc.job_application_cv_files
+  catalog_svc.ai_assistant_sessions
+  catalog_svc.user_interest_profiles
+}
+
+// ================= commerce-service (commerce_svc) =================
+Table commerce_svc.coupon {
+  coupon_id uuid [pk]
+  code varchar(50) [not null]
+  discount_type varchar(10) [not null]
+  discount_value numeric(19,2) [not null]
+  max_discount numeric(19,2)
+  min_order_amount numeric(19,2)
+  usage_limit int
+  used_count int [not null]
+  starts_at timestamptz
+  ends_at timestamptz
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  name varchar(255) [not null]
+  discount_label varchar(100)
+  min_spend numeric(19,2)
+  max_cap numeric(19,2)
+  date_range varchar(150)
+  scope varchar(50) [not null]
+  target_audience varchar(100)
+  categories text
+  description text
+  creator_role varchar(20) [not null]
+  seller_id uuid
+  store_id uuid
+  usage_limit_per_user int
+  is_public boolean [not null]
+  target_products_json text
+  category_ids_json text
+  shipping_options_json text
+}
+
+Table commerce_svc.cart {
+  cart_id uuid [pk]
+  user_id uuid
+  guest_token varchar(100)
+  status varchar(20) [not null]
+  expires_at timestamptz
+  currency char(3) [not null]
+  subtotal numeric(19,2) [not null]
+  tax_amount numeric(19,2) [not null]
+  discount_amount numeric(19,2) [not null]
+  shipping_fee numeric(19,2) [not null]
+  total_amount numeric(19,2) [not null]
+  merged_into_cart_id uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table commerce_svc.cart_item {
+  cart_item_id uuid [pk]
+  cart_id uuid [not null]
+  product_id uuid [not null]
+  sku_id uuid [not null]
+  seller_id uuid [not null]
+  quantity int [not null]
+  unit_price numeric(19,2) [not null]
+  subtotal numeric(19,2) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table commerce_svc.checkout {
+  checkout_id uuid [pk]
+  cart_id uuid [not null]
+  user_id uuid [not null]
+  coupon_id uuid
+  idempotency_key varchar(100) [not null]
+  status varchar(20) [not null]
+  expires_at timestamptz
+  currency char(3) [not null]
+  subtotal numeric(19,2) [not null]
+  tax_amount numeric(19,2) [not null]
+  discount_amount numeric(19,2) [not null]
+  shipping_fee numeric(19,2) [not null]
+  total_amount numeric(19,2) [not null]
+  shipping_address jsonb
+  payment_method varchar(30)
+  carrier_code varchar(50)
+  carrier_service_code varchar(50)
+  estimated_delivery_at timestamptz
+  inventory_reservation_ref varchar(100)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  shipping_quote_id varchar(100)
+  carrier_cost numeric(19,2)
+  available_shipping_quotes jsonb
+}
+
+Table commerce_svc.checkout_item {
+  checkout_item_id uuid [pk]
+  checkout_id uuid [not null]
+  product_id uuid [not null]
+  sku_id uuid [not null]
+  seller_id uuid [not null]
+  product_name varchar(255) [not null]
+  sku_code varchar(100)
+  variant_name varchar(255)
+  quantity int [not null]
+  unit_price numeric(19,2) [not null]
+  subtotal numeric(19,2) [not null]
+}
+
+Table commerce_svc.orders {
+  order_id uuid [pk]
+  order_number varchar(50) [not null]
+  idempotency_key varchar(100) [not null]
+  source varchar(10) [not null]
+  checkout_id uuid
+  user_id uuid [not null]
+  auction_id uuid
+  status varchar(30) [not null]
+  currency char(3) [not null]
+  subtotal numeric(19,2) [not null]
+  tax_amount numeric(19,2) [not null]
+  discount_amount numeric(19,2) [not null]
+  shipping_fee numeric(19,2) [not null]
+  total_amount numeric(19,2) [not null]
+  shipping_address jsonb
+  payment_deadline_at timestamptz
+  paid_at timestamptz
+  cancelled_at timestamptz
+  cancel_reason text
+  completed_at timestamptz
+  version int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  shipping_quote_id varchar(100)
+  carrier_code varchar(50)
+  carrier_service_code varchar(50)
+  carrier_cost numeric(19,2)
+  estimated_delivery_at timestamptz
+  tracking_number varchar(100)
+  status_locked_by_admin boolean [not null]
+  is_demo_seed boolean [not null]
+}
+
+Table commerce_svc.order_item {
+  order_item_id uuid [pk]
+  order_id uuid [not null]
+  product_id uuid [not null]
+  sku_id uuid [not null]
+  seller_id uuid [not null]
+  product_name varchar(255) [not null]
+  sku_code varchar(100)
+  variant_name varchar(255)
+  product_image_url text
+  quantity int [not null]
+  unit_price numeric(19,2) [not null]
+  discount_amount numeric(19,2) [not null]
+  subtotal numeric(19,2) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  category_id uuid
+  category_name varchar(255)
+}
+
+Table commerce_svc.order_discount {
+  order_discount_id uuid [pk]
+  order_id uuid [not null]
+  coupon_id uuid [not null]
+  code varchar(50) [not null]
+  amount numeric(19,2) [not null]
+  created_at timestamptz [not null]
+  user_id uuid
+}
+
+Table commerce_svc.order_status_history {
+  history_id uuid [pk]
+  order_id uuid [not null]
+  old_status varchar(30)
+  new_status varchar(30) [not null]
+  changed_by uuid
+  changed_at timestamptz [not null]
+  note text
+  actor_role varchar(20)
+}
+
+Table commerce_svc.invoice {
+  invoice_id uuid [pk]
+  order_id uuid [not null]
+  invoice_number varchar(50) [not null]
+  amount numeric(19,2) [not null]
+  currency char(3) [not null]
+  tax_amount numeric(19,2) [not null]
+  billing_info jsonb
+  status varchar(10) [not null]
+  document_url text
+  issued_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table commerce_svc.payment {
+  payment_id uuid [pk]
+  order_id uuid [not null]
+  provider varchar(30) [not null]
+  method varchar(30)
+  attempt_no int [not null]
+  status varchar(20) [not null]
+  amount numeric(19,2) [not null]
+  currency char(3) [not null]
+  provider_ref varchar(100)
+  idempotency_key varchar(100) [not null]
+  expires_at timestamptz
+  paid_at timestamptz
+  failure_code varchar(50)
+  failure_reason text
+  reconciliation_status varchar(20)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table commerce_svc.payment_callback {
+  callback_id uuid [pk]
+  payment_id uuid
+  provider varchar(30) [not null]
+  provider_event_id varchar(100) [not null]
+  event_type varchar(50)
+  payload jsonb
+  received_at timestamptz [not null]
+  processed_at timestamptz
+  process_error text
+}
+
+Table commerce_svc.refund {
+  refund_id uuid [pk]
+  payment_id uuid [not null]
+  order_id uuid [not null]
+  amount numeric(19,2) [not null]
+  currency char(3) [not null]
+  reason text
+  status varchar(20) [not null]
+  provider_ref varchar(100)
+  idempotency_key varchar(100) [not null]
+  requested_by uuid
+  completed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table commerce_svc.audit_log {
+  audit_id uuid [pk]
+  actor_id uuid
+  actor_type varchar(20) [not null]
+  action varchar(100) [not null]
+  entity_type varchar(50) [not null]
+  entity_id uuid
+  old_value jsonb
+  new_value jsonb
+  trace_id varchar(64)
+  created_at timestamptz [not null]
+}
+
+Table commerce_svc.outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table commerce_svc.inbox_event {
+  event_id uuid [pk]
+  event_type varchar(100) [not null]
+  source_service varchar(50) [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  status varchar(20) [not null]
+  retry_count int [not null]
+  last_error text
+  received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Table commerce_svc.dispute {
+  dispute_id uuid [pk]
+  dispute_code varchar(50) [not null, unique]
+  order_id uuid
+  buyer_id varchar(50) [not null]
+  buyer_name varchar(100) [not null]
+  buyer_trust_score int
+  seller_id varchar(50) [not null]
+  seller_name varchar(100) [not null]
+  seller_trust_score int
+  item_title varchar(255) [not null]
+  escrow_amount numeric(19,2) [not null]
+  escrow_state varchar(20) [not null]
+  priority varchar(20) [not null]
+  dispute_type varchar(50) [not null]
+  type_badge varchar(50) [not null]
+  status varchar(20) [not null]
+  reason_title varchar(255) [not null]
+  reason_desc text
+  resolution_type varchar(30)
+  trust_penalty int
+  admin_notes text
+  resolved_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table commerce_svc.re_property_offer {
+  offer_id varchar(50) [pk]
+  property_id varchar(50) [not null]
+  property_title varchar(255) [not null]
+  listed_price numeric(19,2) [not null]
+  buyer_id uuid [not null]
+  seller_id uuid
+  seller_name varchar(255)
+  current_offered_price numeric(19,2) [not null]
+  last_counter_price numeric(19,2)
+  final_agreed_price numeric(19,2)
+  payment_plan varchar(50)
+  contingencies text
+  valid_until date
+  status varchar(30) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table commerce_svc.re_offer_negotiation_log {
+  log_id uuid [pk]
+  offer_id varchar(50) [not null]
+  actor_role varchar(20) [not null]
+  proposed_price numeric(19,2) [not null]
+  message text
+  created_at timestamptz [not null]
+}
+
+Table commerce_svc.re_property_deposit {
+  deposit_id varchar(50) [pk]
+  offer_id varchar(50)
+  property_id varchar(50) [not null]
+  property_title varchar(255) [not null]
+  buyer_id uuid [not null]
+  agreed_price numeric(19,2) [not null]
+  deposit_amount numeric(19,2) [not null]
+  payment_method varchar(30) [not null]
+  order_id uuid
+  payment_id uuid
+  transfer_code varchar(100)
+  payment_url text
+  agreed_terms boolean [not null]
+  status varchar(30) [not null]
+  transaction_ref varchar(100)
+  receipt_qr_url text
+  transaction_id varchar(50)
+  expires_at timestamptz
+  paid_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table commerce_svc.re_property_transaction {
+  transaction_id varchar(50) [pk]
+  deposit_id varchar(50)
+  offer_id varchar(50)
+  property_id varchar(50) [not null]
+  property_title varchar(255) [not null]
+  legal_status varchar(100) [not null]
+  total_value numeric(19,2) [not null]
+  deposit_paid numeric(19,2) [not null]
+  current_stage varchar(30) [not null]
+  buyer_id uuid [not null]
+  buyer_name varchar(255) [not null]
+  seller_id uuid
+  seller_name varchar(255) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table commerce_svc.re_transaction_document {
+  doc_id varchar(50) [pk]
+  transaction_id varchar(50) [not null]
+  title varchar(255) [not null]
+  doc_type varchar(50) [not null]
+  file_url text
+  verification_status varchar(30) [not null]
+  is_signed_by_buyer boolean [not null]
+  is_signed_by_seller boolean [not null]
+  signature_hash varchar(255)
+  certificate_id varchar(100)
+  signed_at timestamptz
+  uploaded_at timestamptz [not null]
+}
+
+Table commerce_svc.re_favorite_property {
+  favorite_id varchar(50) [pk]
+  buyer_id uuid [not null]
+  property_id varchar(50) [not null]
+  created_at timestamptz [not null]
+}
+
+Table commerce_svc.re_property_viewing_slot {
+  slot_id uuid [pk]
+  property_id varchar(50) [not null]
+  time_slot varchar(30) [not null]
+  start_time time [not null]
+  end_time time [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+}
+
+Table commerce_svc.re_property_appointment {
+  appointment_id varchar(50) [pk]
+  buyer_id uuid [not null]
+  property_id varchar(50) [not null]
+  property_title varchar(255) [not null]
+  agent_id uuid
+  agent_name varchar(255)
+  agent_phone varchar(50)
+  scheduled_date date [not null]
+  time_slot varchar(30) [not null]
+  visit_type varchar(30) [not null]
+  note text
+  status varchar(30) [not null]
+  reschedule_reason text
+  rescheduled_at timestamptz
+  cancel_reason text
+  cancelled_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table commerce_svc.product_reviews {
+  review_id uuid [pk]
+  order_id uuid [not null]
+  order_item_id uuid [not null, unique]
+  product_id uuid [not null]
+  sku_id uuid
+  seller_id uuid [not null]
+  buyer_id uuid [not null]
+  rating smallint [not null]
+  comment text
+  image_urls jsonb
+  created_at timestamptz [not null]
+  seller_reply text
+  seller_replied_at timestamptz
+}
+
+Table commerce_svc.dispute_assignments {
+  assignment_id uuid [pk]
+  dispute_id uuid [not null]
+  admin_id uuid [not null]
+  assignment_role varchar(20) [not null]
+  status varchar(20) [not null]
+  assigned_by uuid [not null]
+  assigned_at timestamptz [not null]
+  revoked_by uuid
+  revoked_at timestamptz
+  revoke_reason varchar(255)
+  version bigint [not null]
+}
+
+Table commerce_svc.dispute_assignment_audit_logs {
+  audit_id uuid [pk]
+  assignment_id uuid [not null]
+  dispute_id uuid [not null]
+  admin_id uuid [not null]
+  action varchar(30) [not null]
+  actor_id uuid [not null]
+  reason varchar(500)
+  trace_id varchar(100)
+  occurred_at timestamptz [not null]
+}
+
+Ref: commerce_svc.cart.merged_into_cart_id > commerce_svc.cart.cart_id
+Ref: commerce_svc.cart_item.cart_id > commerce_svc.cart.cart_id
+Ref: commerce_svc.checkout.cart_id > commerce_svc.cart.cart_id
+Ref: commerce_svc.checkout.coupon_id > commerce_svc.coupon.coupon_id
+Ref: commerce_svc.checkout_item.checkout_id > commerce_svc.checkout.checkout_id
+Ref: commerce_svc.orders.checkout_id > commerce_svc.checkout.checkout_id
+Ref: commerce_svc.order_item.order_id > commerce_svc.orders.order_id
+Ref: commerce_svc.order_discount.coupon_id > commerce_svc.coupon.coupon_id
+Ref: commerce_svc.order_discount.order_id > commerce_svc.orders.order_id
+Ref: commerce_svc.order_status_history.order_id > commerce_svc.orders.order_id
+Ref: commerce_svc.invoice.order_id > commerce_svc.orders.order_id
+Ref: commerce_svc.payment.order_id > commerce_svc.orders.order_id
+Ref: commerce_svc.payment_callback.payment_id > commerce_svc.payment.payment_id
+Ref: commerce_svc.refund.order_id > commerce_svc.payment.order_id
+Ref: commerce_svc.refund.payment_id > commerce_svc.payment.payment_id
+Ref: commerce_svc.re_offer_negotiation_log.offer_id > commerce_svc.re_property_offer.offer_id
+Ref: commerce_svc.re_property_deposit.offer_id > commerce_svc.re_property_offer.offer_id
+Ref: commerce_svc.re_property_transaction.deposit_id > commerce_svc.re_property_deposit.deposit_id
+Ref: commerce_svc.re_property_transaction.offer_id > commerce_svc.re_property_offer.offer_id
+Ref: commerce_svc.re_transaction_document.transaction_id > commerce_svc.re_property_transaction.transaction_id
+Ref: commerce_svc.product_reviews.order_id > commerce_svc.orders.order_id
+Ref: commerce_svc.product_reviews.order_item_id > commerce_svc.order_item.order_item_id
+Ref: commerce_svc.dispute_assignments.dispute_id > commerce_svc.dispute.dispute_id
+Ref: commerce_svc.dispute_assignment_audit_logs.assignment_id > commerce_svc.dispute_assignments.assignment_id
+Ref: commerce_svc.dispute_assignment_audit_logs.dispute_id > commerce_svc.dispute.dispute_id
+
+TableGroup commerce_svc {
+  commerce_svc.coupon
+  commerce_svc.cart
+  commerce_svc.cart_item
+  commerce_svc.checkout
+  commerce_svc.checkout_item
+  commerce_svc.orders
+  commerce_svc.order_item
+  commerce_svc.order_discount
+  commerce_svc.order_status_history
+  commerce_svc.invoice
+  commerce_svc.payment
+  commerce_svc.payment_callback
+  commerce_svc.refund
+  commerce_svc.audit_log
+  commerce_svc.outbox_event
+  commerce_svc.inbox_event
+  commerce_svc.dispute
+  commerce_svc.re_property_offer
+  commerce_svc.re_offer_negotiation_log
+  commerce_svc.re_property_deposit
+  commerce_svc.re_property_transaction
+  commerce_svc.re_transaction_document
+  commerce_svc.re_favorite_property
+  commerce_svc.re_property_viewing_slot
+  commerce_svc.re_property_appointment
+  commerce_svc.product_reviews
+  commerce_svc.dispute_assignments
+  commerce_svc.dispute_assignment_audit_logs
+}
+
+// ================= auction-service (auction_svc) =================
+Table auction_svc.auctions {
+  id uuid [pk]
+  product_id uuid [not null]
+  sku_id uuid [not null]
+  seller_id uuid [not null]
+  product_name_snapshot varchar(255)
+  image_url_snapshot text
+  starting_price numeric(19,2) [not null]
+  bid_increment numeric(19,2) [not null]
+  visibility visibility_type [not null]
+  current_price numeric(19,2) [not null]
+  highest_bidder_id uuid
+  bid_count int [not null]
+  start_time timestamptz [not null]
+  end_time timestamptz [not null]
+  original_end_time timestamptz [not null]
+  extension_count int [not null]
+  max_extensions int
+  status auction_status [not null]
+  cancelled_at timestamptz
+  cancelled_by uuid
+  cancel_reason varchar(500)
+  cancelled_by_admin boolean
+  winner_id uuid
+  final_price numeric(19,2)
+  settled_at timestamptz
+  payment_deadline_at timestamptz
+  payment_status payment_status
+  version int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  reservation_id varchar(100)
+  buy_now_price numeric(19,2)
+  reserve_price numeric(19,2)
+  deposit_required boolean [not null]
+  deposit_amount numeric(19,2)
+  ended_by_buy_now boolean [not null]
+  fail_reason varchar(50)
+  certificate_code varchar(100)
+  certificate_inspector varchar(255)
+  certificate_inspection_date date
+  certificate_status_badge varchar(100)
+  certificate_summary text
+  certificate_findings jsonb
+}
+
+Table auction_svc.bids {
+  id uuid [pk]
+  auction_id uuid [not null]
+  bidder_id uuid [not null]
+  bid_amount numeric(19,2) [not null]
+  bid_time timestamptz [not null]
+  status bid_status [not null]
+  idempotency_key varchar(100) [not null]
+  masked_bidder_name varchar(100)
+}
+
+Table auction_svc.auction_allowed_bidders {
+  auction_id uuid [pk]
+  user_id uuid [pk]
+  created_at timestamptz [not null]
+}
+
+Table auction_svc.outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table auction_svc.inbox_event {
+  event_id uuid [pk]
+  event_type varchar(100) [not null]
+  source_service varchar(50) [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  status varchar(20) [not null]
+  retry_count int [not null]
+  last_error text
+  received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Table auction_svc.auction_deposits {
+  id uuid [pk]
+  auction_id uuid [not null]
+  bidder_id uuid [not null]
+  amount numeric(19,2) [not null]
+  status varchar(30) [not null]
+  wallet_tx_id uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table auction_svc.auction_inquiries {
+  id uuid [pk]
+  auction_id uuid [not null]
+  sender_id uuid [not null]
+  question text [not null]
+  answer text
+  answered_by uuid
+  answered_at timestamptz
+  status varchar(30) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Ref: auction_svc.bids.auction_id > auction_svc.auctions.id
+Ref: auction_svc.auction_allowed_bidders.auction_id > auction_svc.auctions.id
+Ref: auction_svc.auction_deposits.auction_id > auction_svc.auctions.id
+Ref: auction_svc.auction_inquiries.auction_id > auction_svc.auctions.id
+
+TableGroup auction_svc {
+  auction_svc.auctions
+  auction_svc.bids
+  auction_svc.auction_allowed_bidders
+  auction_svc.outbox_event
+  auction_svc.inbox_event
+  auction_svc.auction_deposits
+  auction_svc.auction_inquiries
+}
+
+// ================= notification-service (notification_svc) =================
+Table notification_svc.device_token {
+  id uuid [pk]
+  user_id uuid [not null]
+  token text [not null]
+  platform varchar(20) [not null]
+  is_active boolean [not null]
+  last_used_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table notification_svc.notification_preference {
+  id uuid [pk]
+  user_id uuid [not null]
+  notification_type varchar(50) [not null]
+  email_enabled boolean [not null]
+  push_enabled boolean [not null]
+  in_app_enabled boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table notification_svc.notification {
+  id uuid [pk]
+  user_id uuid [not null]
+  type varchar(50) [not null]
+  title varchar(255) [not null]
+  content text
+  source_event_id uuid
+  is_mandatory boolean [not null]
+  is_read boolean [not null]
+  created_at timestamptz [not null]
+  read_at timestamptz
+  audience varchar(20) [not null]
+}
+
+Table notification_svc.notification_channel {
+  id uuid [pk]
+  notification_id uuid [not null]
+  device_token_id uuid
+  channel varchar(10) [not null]
+  recipient varchar(255) [not null]
+  status varchar(20) [not null]
+  sent_at timestamptz
+  failed_at timestamptz
+  error_message text
+  retry_count int [not null]
+  next_retry_at timestamptz
+  is_retryable boolean [not null]
+  retry_limit int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  template_name varchar(100)
+  template_vars text
+  rendered_subject varchar(255)
+}
+
+Table notification_svc.notification_delivery_attempt {
+  id uuid [pk]
+  notification_channel_id uuid [not null]
+  attempt_no int [not null]
+  status varchar(20) [not null]
+  started_at timestamptz [not null]
+  finished_at timestamptz
+  error_code varchar(50)
+  error_message text
+  provider_message_id varchar(150)
+}
+
+Table notification_svc.event_log {
+  id uuid [pk]
+  event_id uuid [not null]
+  event_type varchar(100) [not null]
+  source varchar(50)
+  trace_id varchar(64)
+  action varchar(50)
+  message text
+  operator_id uuid
+  operator varchar(100)
+  occurred_at timestamptz [not null]
+  payload jsonb
+  notification_id uuid
+}
+
+Table notification_svc.outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table notification_svc.inbox_event {
+  event_id uuid [pk]
+  event_type varchar(100) [not null]
+  source_service varchar(50) [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  status varchar(20) [not null]
+  retry_count int [not null]
+  last_error text
+  received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Table notification_svc.notification_template {
+  id uuid [pk]
+  type varchar(50) [not null]
+  channel varchar(10) [not null]
+  locale varchar(10) [not null]
+  subject varchar(255)
+  body_format text [not null]
+  version int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table notification_svc.user_contact {
+  user_id uuid [pk]
+  email varchar(255) [not null]
+  full_name varchar(150)
+  locale varchar(10) [not null]
+  email_status varchar(20) [not null]
+  updated_at timestamptz [not null]
+}
+
+Table notification_svc.chat_conversations {
+  conversation_id uuid [pk]
+  channel_type varchar(20) [not null]
+  status varchar(20) [not null]
+  buyer_id uuid [not null]
+  seller_id uuid [not null]
+  dispute_id uuid
+  dispute_code varchar(50)
+  order_id uuid
+  complaint_item_title varchar(255)
+  complaint_reason varchar(255)
+  complaint_status varchar(30)
+  last_message_id uuid
+  last_message_preview varchar(300)
+  last_message_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  last_message_seq bigint [not null]
+}
+
+Table notification_svc.chat_conversation_participants {
+  id uuid [pk]
+  conversation_id uuid [not null]
+  user_id uuid [not null]
+  participant_role varchar(20) [not null]
+  display_name varchar(150) [not null]
+  avatar_url text
+  joined_at timestamptz [not null]
+  last_read_at timestamptz
+  last_read_message_id uuid
+  unread_count int [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table notification_svc.chat_messages {
+  message_id uuid [pk]
+  conversation_id uuid [not null]
+  sender_id uuid [not null]
+  sender_role varchar(20) [not null]
+  message_type varchar(20) [not null]
+  content text
+  client_message_id varchar(100) [not null]
+  attached_item_type varchar(20)
+  attached_item_id uuid
+  attached_variant_id uuid
+  attached_item_snapshot jsonb
+  is_deleted boolean [not null]
+  created_at timestamptz [not null]
+  seq bigint [not null]
+}
+
+Table notification_svc.chat_message_attachments {
+  attachment_id uuid [pk]
+  message_id uuid [not null]
+  conversation_id uuid [not null]
+  media_id varchar(150)
+  file_name varchar(255) [not null]
+  file_url text [not null]
+  content_type varchar(100) [not null]
+  file_size_bytes bigint [not null]
+  sort_order int [not null]
+  created_at timestamptz [not null]
+}
+
+Table notification_svc.chat_conversation_items {
+  id uuid [pk]
+  conversation_id uuid [not null]
+  item_type varchar(20) [not null]
+  item_id uuid [not null]
+  variant_id uuid
+  normalized_variant_id uuid [not null]
+  item_title varchar(255) [not null]
+  item_snapshot jsonb [not null]
+  first_shared_at timestamptz [not null]
+  last_shared_at timestamptz [not null]
+  first_shared_by uuid [not null]
+  last_shared_by uuid [not null]
+  share_count int [not null]
+}
+
+Table notification_svc.chat_outbox_events {
+  event_id uuid [pk]
+  conversation_id uuid [not null]
+  message_id uuid
+  event_type varchar(40) [not null]
+  payload jsonb [not null]
+  status varchar(20) [not null]
+  claim_owner varchar(150)
+  lease_until timestamptz
+  retry_count int [not null]
+  next_retry_at timestamptz [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Ref: notification_svc.notification_channel.device_token_id > notification_svc.device_token.id
+Ref: notification_svc.notification_channel.notification_id > notification_svc.notification.id
+Ref: notification_svc.notification_delivery_attempt.notification_channel_id > notification_svc.notification_channel.id
+Ref: notification_svc.event_log.notification_id > notification_svc.notification.id
+Ref: notification_svc.chat_conversation_participants.conversation_id > notification_svc.chat_conversations.conversation_id
+Ref: notification_svc.chat_messages.conversation_id > notification_svc.chat_conversations.conversation_id
+Ref: notification_svc.chat_message_attachments.conversation_id > notification_svc.chat_conversations.conversation_id
+Ref: notification_svc.chat_message_attachments.message_id > notification_svc.chat_messages.message_id
+Ref: notification_svc.chat_conversation_items.conversation_id > notification_svc.chat_conversations.conversation_id
+
+TableGroup notification_svc {
+  notification_svc.device_token
+  notification_svc.notification_preference
+  notification_svc.notification
+  notification_svc.notification_channel
+  notification_svc.notification_delivery_attempt
+  notification_svc.event_log
+  notification_svc.outbox_event
+  notification_svc.inbox_event
+  notification_svc.notification_template
+  notification_svc.user_contact
+  notification_svc.chat_conversations
+  notification_svc.chat_conversation_participants
+  notification_svc.chat_messages
+  notification_svc.chat_message_attachments
+  notification_svc.chat_conversation_items
+  notification_svc.chat_outbox_events
+}
+
+// ================= fulfillment-service (fulfillment_svc) =================
+Table fulfillment_svc.warehouse {
+  warehouse_id uuid [pk]
+  warehouse_code varchar(50) [not null]
+  warehouse_name varchar(150) [not null]
+  address text
+  province varchar(100)
+  district varchar(100)
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table fulfillment_svc.inventory {
+  inventory_id uuid [pk]
+  sku_id uuid [not null]
+  warehouse_id uuid [not null]
+  quantity_on_hand int [not null]
+  quantity_reserved int [not null]
+  quantity_unavailable int [not null]
+  quantity_available int
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  low_stock_threshold int [not null]
+  seller_id uuid
+}
+
+Table fulfillment_svc.inventory_reservation {
+  reservation_id uuid [pk]
+  sku_id uuid [not null]
+  warehouse_id uuid [not null]
+  quantity int [not null]
+  reference_type varchar(30) [not null]
+  reference_id uuid [not null]
+  idempotency_key varchar(100) [not null]
+  status varchar(20) [not null]
+  expires_at timestamptz
+  released_at timestamptz
+  committed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table fulfillment_svc.stock_movement {
+  movement_id uuid [pk]
+  sku_id uuid [not null]
+  warehouse_id uuid [not null]
+  movement_type varchar(30) [not null]
+  quantity int [not null]
+  quantity_before int [not null]
+  quantity_after int [not null]
+  reference_type varchar(30)
+  reference_id uuid
+  idempotency_key varchar(100) [not null]
+  created_by_user_id uuid
+  note text
+  created_at timestamptz [not null]
+  seller_id uuid
+  reason varchar(255)
+  actor_name varchar(150)
+}
+
+Table fulfillment_svc.stock_allocation {
+  allocation_id uuid [pk]
+  reservation_id uuid [not null]
+  order_id uuid [not null]
+  sku_id uuid [not null]
+  warehouse_id uuid [not null]
+  quantity int [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  released_at timestamptz
+}
+
+Table fulfillment_svc.carrier {
+  carrier_id uuid [pk]
+  carrier_code varchar(50) [not null]
+  carrier_name varchar(150) [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table fulfillment_svc.carrier_service {
+  carrier_service_id uuid [pk]
+  carrier_id uuid [not null]
+  service_code varchar(50) [not null]
+  service_name varchar(150) [not null]
+  status varchar(20) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table fulfillment_svc.shipment {
+  shipment_id uuid [pk]
+  order_id uuid [not null]
+  warehouse_id uuid [not null]
+  carrier_id uuid [not null]
+  carrier_service_id uuid [not null]
+  shipment_code varchar(50) [not null]
+  tracking_number varchar(100)
+  shipment_status varchar(30) [not null]
+  shipping_fee numeric(19,2)
+  receiver_name varchar(150) [not null]
+  receiver_phone varchar(20)
+  shipping_address text [not null]
+  estimated_delivery_at timestamptz
+  shipped_at timestamptz
+  delivered_at timestamptz
+  idempotency_key varchar(100) [not null]
+  version int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table fulfillment_svc.shipment_item {
+  shipment_item_id uuid [pk]
+  shipment_id uuid [not null]
+  sku_id uuid [not null]
+  quantity int [not null]
+  weight_grams numeric(12,2)
+  length_cm numeric(10,2)
+  width_cm numeric(10,2)
+  height_cm numeric(10,2)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table fulfillment_svc.shipment_tracking {
+  tracking_id uuid [pk]
+  shipment_id uuid [not null]
+  external_event_id varchar(100) [not null]
+  external_status varchar(50) [not null]
+  internal_status varchar(30) [not null]
+  location varchar(255)
+  description text
+  occurred_at timestamptz [not null]
+  created_at timestamptz [not null]
+}
+
+Table fulfillment_svc.carrier_performance {
+  performance_id uuid [pk]
+  carrier_id uuid [not null]
+  shipment_id uuid [not null]
+  delivery_success boolean [not null]
+  delivery_time_minutes int
+  created_at timestamptz [not null]
+}
+
+Table fulfillment_svc.outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table fulfillment_svc.inbox_event {
+  event_id uuid [pk]
+  event_type varchar(100) [not null]
+  source_service varchar(50) [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  status varchar(20) [not null]
+  retry_count int [not null]
+  last_error text
+  received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Ref: fulfillment_svc.inventory.warehouse_id > fulfillment_svc.warehouse.warehouse_id
+Ref: fulfillment_svc.inventory_reservation.warehouse_id > fulfillment_svc.warehouse.warehouse_id
+Ref: fulfillment_svc.stock_movement.warehouse_id > fulfillment_svc.warehouse.warehouse_id
+Ref: fulfillment_svc.stock_allocation.reservation_id > fulfillment_svc.inventory_reservation.reservation_id
+Ref: fulfillment_svc.stock_allocation.warehouse_id > fulfillment_svc.warehouse.warehouse_id
+Ref: fulfillment_svc.carrier_service.carrier_id > fulfillment_svc.carrier.carrier_id
+Ref: fulfillment_svc.shipment.carrier_id > fulfillment_svc.carrier.carrier_id
+Ref: fulfillment_svc.shipment.carrier_service_id > fulfillment_svc.carrier_service.carrier_service_id
+Ref: fulfillment_svc.shipment.warehouse_id > fulfillment_svc.warehouse.warehouse_id
+Ref: fulfillment_svc.shipment_item.shipment_id > fulfillment_svc.shipment.shipment_id
+Ref: fulfillment_svc.shipment_tracking.shipment_id > fulfillment_svc.shipment.shipment_id
+Ref: fulfillment_svc.carrier_performance.carrier_id > fulfillment_svc.carrier.carrier_id
+Ref: fulfillment_svc.carrier_performance.shipment_id > fulfillment_svc.shipment.shipment_id
+
+TableGroup fulfillment_svc {
+  fulfillment_svc.warehouse
+  fulfillment_svc.inventory
+  fulfillment_svc.inventory_reservation
+  fulfillment_svc.stock_movement
+  fulfillment_svc.stock_allocation
+  fulfillment_svc.carrier
+  fulfillment_svc.carrier_service
+  fulfillment_svc.shipment
+  fulfillment_svc.shipment_item
+  fulfillment_svc.shipment_tracking
+  fulfillment_svc.carrier_performance
+  fulfillment_svc.outbox_event
+  fulfillment_svc.inbox_event
+}

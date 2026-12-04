@@ -1,0 +1,120 @@
+// auction-service (auction_svc) — 7 tables from 6 Flyway migrations
+// Paste vào https://dbdiagram.io/d để xuất ảnh ERD
+
+Table auctions {
+  id uuid [pk]
+  product_id uuid [not null]
+  sku_id uuid [not null]
+  seller_id uuid [not null]
+  product_name_snapshot varchar(255)
+  image_url_snapshot text
+  starting_price numeric(19,2) [not null]
+  bid_increment numeric(19,2) [not null]
+  visibility visibility_type [not null]
+  current_price numeric(19,2) [not null]
+  highest_bidder_id uuid
+  bid_count int [not null]
+  start_time timestamptz [not null]
+  end_time timestamptz [not null]
+  original_end_time timestamptz [not null]
+  extension_count int [not null]
+  max_extensions int
+  status auction_status [not null]
+  cancelled_at timestamptz
+  cancelled_by uuid
+  cancel_reason varchar(500)
+  cancelled_by_admin boolean
+  winner_id uuid
+  final_price numeric(19,2)
+  settled_at timestamptz
+  payment_deadline_at timestamptz
+  payment_status payment_status
+  version int [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  reservation_id varchar(100)
+  buy_now_price numeric(19,2)
+  reserve_price numeric(19,2)
+  deposit_required boolean [not null]
+  deposit_amount numeric(19,2)
+  ended_by_buy_now boolean [not null]
+  fail_reason varchar(50)
+  certificate_code varchar(100)
+  certificate_inspector varchar(255)
+  certificate_inspection_date date
+  certificate_status_badge varchar(100)
+  certificate_summary text
+  certificate_findings jsonb
+}
+
+Table bids {
+  id uuid [pk]
+  auction_id uuid [not null]
+  bidder_id uuid [not null]
+  bid_amount numeric(19,2) [not null]
+  bid_time timestamptz [not null]
+  status bid_status [not null]
+  idempotency_key varchar(100) [not null]
+  masked_bidder_name varchar(100)
+}
+
+Table auction_allowed_bidders {
+  auction_id uuid [pk]
+  user_id uuid [pk]
+  created_at timestamptz [not null]
+}
+
+Table outbox_event {
+  id uuid [pk]
+  event_type varchar(100) [not null]
+  aggregate_type varchar(100) [not null]
+  aggregate_id uuid [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  retry_count int [not null]
+  last_error text
+  created_at timestamptz [not null]
+  published_at timestamptz
+}
+
+Table inbox_event {
+  event_id uuid [pk]
+  event_type varchar(100) [not null]
+  source_service varchar(50) [not null]
+  payload jsonb [not null]
+  trace_id varchar(64)
+  status varchar(20) [not null]
+  retry_count int [not null]
+  last_error text
+  received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Table auction_deposits {
+  id uuid [pk]
+  auction_id uuid [not null]
+  bidder_id uuid [not null]
+  amount numeric(19,2) [not null]
+  status varchar(30) [not null]
+  wallet_tx_id uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table auction_inquiries {
+  id uuid [pk]
+  auction_id uuid [not null]
+  sender_id uuid [not null]
+  question text [not null]
+  answer text
+  answered_by uuid
+  answered_at timestamptz
+  status varchar(30) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Ref: bids.auction_id > auctions.id
+Ref: auction_allowed_bidders.auction_id > auctions.id
+Ref: auction_deposits.auction_id > auctions.id
+Ref: auction_inquiries.auction_id > auctions.id
